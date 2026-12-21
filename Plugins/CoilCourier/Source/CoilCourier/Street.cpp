@@ -1,0 +1,204 @@
+#include "Courier.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+
+namespace Street
+{
+constexpr uint32 Ink=0x17243F, Navy=0x213455, Blue=0x2471BC, Mint=0x21F7BB, Cream=0xFFF4D7;
+constexpr uint32 Red=0xF44335, Gold=0xFFB522, Teal=0x168688, Glass=0x7FDFF1;
+FLinearColor Color(uint32 C)
+{
+    return FLinearColor::FromSRGBColor(FColor(C>>16,(C>>8)&255,C&255));
+}
+
+template<typename T=USceneComponent>
+T* Node(AActor* Owner,USceneComponent* Parent,FVector P)
+{
+    T* C=NewObject<T>(Owner);
+    if(Parent) C->SetupAttachment(Parent);
+    else Owner->SetRootComponent(C);
+    C->SetRelativeLocation(P);
+    C->RegisterComponent();
+    return C;
+}
+
+UStaticMeshComponent* Shape(USceneComponent* Parent,FVector P,FVector Size,uint32 C,
+    FRotator R=FRotator::ZeroRotator,const TCHAR* Kind=TEXT("Cube"),float Glow=0.32f)
+{
+    auto* S=NewObject<UStaticMeshComponent>(Parent->GetOwner());
+    S->SetupAttachment(Parent);
+    S->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"),Kind,Kind)));
+    S->SetRelativeTransform(FTransform(R,P,Size/100));
+    S->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    S->SetGenerateOverlapEvents(false);
+    S->SetCanEverAffectNavigation(false);
+    auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/CoilCourier/M_Paint.M_Paint"));
+    if(auto* M=S->CreateDynamicMaterialInstance(0,Paint))
+    {
+        M->SetVectorParameterValue(TEXT("Tint"),Color(C));
+        M->SetScalarParameterValue(TEXT("Glow"),Glow);
+    }
+    S->RegisterComponent();
+    return S;
+}
+
+UStaticMeshComponent* Ball(USceneComponent* Parent,FVector P,FVector Size,uint32 C)
+{
+    return Shape(Parent,P,Size,C,FRotator::ZeroRotator,TEXT("Sphere"));
+}
+
+void Helix(USceneComponent* Root)
+{
+    constexpr int N=36;
+    FVector Start(12,0,0);
+    for(int J=1;J<=N;++J)
+    {
+        const double A=J*2*UE_DOUBLE_PI*3/N;
+        const FVector End(12*FMath::Cos(A),12*FMath::Sin(A),38.*J/N);
+        const FVector D=End-Start;
+        Shape(Root,(Start+End)/2,{5,5,D.Size()+1.4},Gold,FRotationMatrix::MakeFromZ(D).Rotator(),TEXT("Cylinder"));
+        Start=End;
+    }
+}
+
+UBoxComponent* Solid(USceneComponent* Parent,FVector P,FVector Size)
+{
+    auto* B=Node<UBoxComponent>(Parent->GetOwner(),Parent,P);
+    B->SetBoxExtent(Size/2);
+    B->SetCollisionProfileName(TEXT("BlockAll"));
+    B->SetGenerateOverlapEvents(false);
+    return B;
+}
+}
+
+void ACourier::MakeMachine()
+{
+    using namespace Street;
+    Shape(Body,{0,0,0},{68,108,164},Red);
+    Shape(Body,{0,0,78},{71,111,9},Cream);
+    Shape(Body,{0,0,-78},{71,111,9},Ink);
+    // The dispenser faces the camera. The striped upper lip points downrange.
+    Shape(Body,{-35,0,30},{4,93,79},Cream);
+    Shape(Body,{-38,0,30},{3,86,68},Navy);
+    for(int J=0;J<3;++J)
+    {
+        for(int K=0;K<6;++K)
+        {
+            uint32 C[]={Mint,Gold,Red,Glass,Cream,Gold};
+            Shape(Body,{-40.,K*13.-32.5,J*21.+13},{9,9,15},C[(J+K)%6],{},TEXT("Cylinder"));
+            Shape(Body,{-40.,K*13.-32.5,J*21.+15},{9.4,9.4,3},Cream,{},TEXT("Cylinder"));
+        }
+        Shape(Body,{-41,0,21.*J+3},{6,84,3},Cream);
+    }
+    Shape(Body,{-36,-31,-25},{5,24,27},Ink);
+    Shape(Body,{-39,-31,-19},{3,15,7},Mint);
+    Shape(Body,{-36,6,-54},{6,70,22},Ink);
+    Shape(Body,{-40,6,-47},{4,64,5},Navy);
+    for(int Sign:{-1,1})
+    {
+        Shape(Body,{0,Sign*54.,11},{32,3,32},Cream,{45,0,0});
+        Shape(Body,{0,Sign*56.,11},{15,3,15},Red,{45,0,0});
+        Shape(Body,{24,Sign*50.,87},{11,9,12},Gold);
+    }
+    Bomb=Node(this,Body,{0,0,101});
+    Ball(Bomb,{0,0,0},{44,44,44},Ink);
+    Shape(Bomb,{0,0,21},{16,16,10},Gold);
+    Shape(Bomb,{0,0,32},{5,5,14},Ink);
+    Ball(Bomb,{0,0,40},{11,11,11},Red);
+    Shape(Bomb,{-21,0,2},{4,28,9},Red);
+    for(int I=0;I<2;++I)
+    {
+        Legs[I]=Node(this,Body,Pad(I));
+        Ball(Legs[I],{0,0,0},{39,39,26},Ink);
+        Shape(Legs[I],{0,0,6},{39,39,5},Mint,{},TEXT("Cylinder"));
+        Shape(Legs[I],{0,0,24},{10,10,39},Navy,{},TEXT("Cylinder"));
+        Coils[I]=Node(this,Legs[I],{0,0,7});
+        Helix(Coils[I]);
+    }
+}
+
+void ACourier::MakeCourse()
+{
+    using namespace Street;
+    if(Course) Course->Destroy();
+    Course=GetWorld()->SpawnActor<AActor>();
+    auto* Root=Node(Course,nullptr,FVector::ZeroVector);
+    Root->SetWorldRotation(FRotator(0,bSide?30:0,0));
+    Floor=Solid(Root,{0,0,-25},{4200,3200,50});
+    Shape(Root,{0,0,-26},{4200,3200,51},0x72C78D);
+    Shape(Root,{0,0,-4},{4200,635,8},0x597193);
+    for(int S:{-1,1})
+    {
+        Shape(Root,{0,305.*S,0},{4200,7,1},Cream);
+        Shape(Root,{0,367.*S,0},{4200,91,1},0xCEDBD0);
+        for(int I=-5;I<=8;++I)
+            Shape(Root,{I*105.,S*195.,1},{54,6,1},Gold);
+    }
+    for(int I=0;I<3;++I)
+        for(int S:{-1,1})
+            Shape(Root,{I*110.+166,S*22.,1},{57,11,1},Cream,{0,-S*45.,0});
+    // One 200 x 300 cm porch, 700 cm from the start. Only the cabinet sweeps this volume.
+    Goal=Node<UBoxComponent>(Course,Root,{700,0,119});
+    Goal->SetBoxExtent({100,150,119});
+    Goal->SetCollisionObjectType(ECC_WorldDynamic);
+    Goal->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Goal->SetCollisionResponseToAllChannels(ECR_Overlap);
+    Goal->SetGenerateOverlapEvents(false);
+    Shape(Root,{700,0,1},{200,300,1},Teal);
+    for(int S:{-1,1})
+    {
+        Shape(Root,{700,S*146.,2},{200,8,2},Mint);
+        Shape(Root,{700+95.*S,0,2},{10,300,2},Mint);
+        Shape(Root,{796,S*145.,118},{13,13,236},Mint);
+    }
+    Shape(Root,{796,0,236},{14,304,12},Mint);
+    Solid(Root,{987,0,216},{330,665,432});
+    Shape(Root,{987,0,216},{330,665,432},0xFFCD86);
+    Shape(Root,{820,0,120},{16,160,240},Cream);
+    Shape(Root,{810,0,110},{15,136,220},Teal);
+    Shape(Root,{800,0,151},{6,94,72},Glass);
+    Ball(Root,{796,48,95},{11,11,11},Gold);
+    for(int S:{-1,1})
+    {
+        Shape(Root,{817,221.*S,152},{16,132,137},Cream);
+        Shape(Root,{807,221.*S,152},{10,109,115},Blue);
+        Shape(Root,{801,221.*S,152},{5,109,6},Cream);
+        Shape(Root,{801,221.*S,152},{5,6,115},Cream);
+        Shape(Root,{985,175.*S,471},{440,393,31},Red,{-0.,0,19.*S});
+    }
+    Shape(Root,{795,0,295},{40,180,59},Ink);
+    for(int S:{-1,1})
+        Shape(Root,{769,S*19.,296},{9,50,11},Mint,{0,0,-S*35.});
+    // A low wall leaves the center lane clear.
+    Wall=Solid(Root,{493,238,57},{438,26,114});
+    auto* Rebound=NewObject<UPhysicalMaterial>(this);
+    Rebound->Restitution=0.82f;
+    Rebound->bOverrideRestitutionCombineMode=true;
+    Rebound->RestitutionCombineMode=EFrictionCombineMode::Max;
+    Wall->SetPhysMaterialOverride(Rebound);
+    Shape(Root,{493,238,57},{438,26,114},0xBF6249);
+    Shape(Root,{493,238,109},{440,29,10},Cream);
+    for(int I=0;I<4;++I) Shape(Root,{305.+125*I,238,57},{11,29,112},0x904338);
+    for(int S:{-1,1})
+        for(int I=0;I<8;++I)
+        {
+            double X=400.*I-1180, Y=S*(548.+(I%3)*125);
+            Shape(Root,{X,Y,112},{33,33,224},0x81583F,{},TEXT("Cylinder"));
+            Ball(Root,{X,Y,240},{218,218,250.0+(I%2)*110},I%2?0x27AB79:0x82D84D);
+            Ball(Root,{X-41,Y-36,329},{121,121,124},0x95D84B);
+            Shape(Root,{X,1150.*S,223},{365,415,449.0+I%3*100},I%2?0xE7AA89:0x8FC0C2);
+        }
+    // Sky panels are distant and non-colliding.
+    for(int J=0;J<4;++J)
+    {
+        FRotator R(0,90.*J,0);
+        auto* Sky=Shape(Root,R.Vector()*6500,{10,13100,14000},0x6AC6F2,R,TEXT("Cube"),1.1f);
+        Sky->SetCastShadow(false);
+        for(int K=0;K<5;++K)
+            Ball(Root,R.RotateVector({5200.,2100.*K-4200.,890.+K%2*650}),{1310,1540,410},Cream)->SetCastShadow(false);
+    }
+}
