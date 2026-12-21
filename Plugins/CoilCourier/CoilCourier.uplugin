@@ -1,0 +1,7 @@
+{
+ "FileVersion":3, "Version":1, "VersionName":"0.1", "FriendlyName":"Coil Courier",
+ "Description":"Single-player spring vending machine delivery course.",
+ "CanContainContent":true, "EnabledByDefault":true, "Category":"Gameplay",
+ "Modules":[{"Name":"CoilCourier","Type":"Runtime","LoadingPhase":"Default"}],
+ "Plugins":[{"Name":"EnhancedInput","Enabled":true}]
+}
