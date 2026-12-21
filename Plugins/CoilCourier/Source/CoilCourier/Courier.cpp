@@ -1,4 +1,5 @@
 #include "Courier.h"
+#include "CourierTuning.h"
 #include "Camera/CameraTypes.h"
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
@@ -51,7 +52,7 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
     if(!System) return;
     PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
     Controls=NewObject<UInputMappingContext>(this);
-    const FKey Keys[]={EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::W,EKeys::S,
+    const FKey Keys[]={EKeys::W,EKeys::S,
         EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6};
     for(int32 I=0;I<UE_ARRAY_COUNT(Keys);++I)
     {
@@ -90,7 +91,7 @@ void ACourier::BeginPlay()
         Sounds.Add(FName(Key),LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/CoilCourier/Audio/%s.%s"),Key,Key)));
     }
     auto* Rubber=NewObject<UPhysicalMaterial>(this);
-    Rubber->Friction=0.04f;
+    Rubber->Friction=CourierTuning::SoleFriction;
     Rubber->bOverrideFrictionCombineMode=true;
     Rubber->FrictionCombineMode=EFrictionCombineMode::Min;
     Rubber->Restitution=0.02f;
@@ -107,10 +108,10 @@ void ACourier::Sound(FName Name)
 
 void ACourier::ResetRun()
 {
-    Anchors=0;
+    bTakingOff=false;
     FrozenTime=10.;
     ReleasedAt=-1;
-    Stroke=PivotYaw=PivotTilt=PivotRoll=TurnSpeed=0;
+    Stroke=0;
     for(auto& Part:Debris) if(IsValid(Part)) Part->Destroy();
     Debris.Reset();
     if(IsValid(Flare)) Flare->Destroy();
@@ -138,7 +139,7 @@ void ACourier::ResetRun()
     Bomb->SetVisibility(true,true);
     bStarted=bCharging=false;
     Charge=ChargeAt=CameraYaw=0;
-    LaunchCount=WaitForAir=Last=0;
+    LaunchCount=Last=0;
     Blocked=Held;
     UpdatePads();
     Look();
@@ -162,15 +163,15 @@ void ACourier::UpdatePads()
 
 void ACourier::Fire()
 {
-    const bool Pair=Anchors==BothPads;
-    const FVector Source=AnchorPoint;
+    const bool Pair=Touch==BothFeet;
+    const FVector Source=Pair?Body->GetCenterOfMass():PadWorld(Touch-1);
     ReleasedAt=GetWorld()->GetTimeSeconds();
     Stroke=FMath::Max(Charge,0.18);
-    const FVector DV=GetActorUpVector()*(400+500*Charge)*(Pair?1.:0.70);
-    Pin(0);
+    const double Speed=FMath::Lerp(CourierTuning::MinLaunch,CourierTuning::FullLaunch,Charge);
+    const FVector DV=GetActorUpVector()*Speed*(Pair?1.:CourierTuning::SingleFootScale);
     if(Pair) Body->AddImpulse(DV,NAME_None,true);
     else Body->AddImpulseAtLocation(DV*Body->GetMass(),Source);
-    WaitForAir=BothPads;
+    bTakingOff=true;
     Charge=0;
     bCharging=false;
     ++LaunchCount;
@@ -179,27 +180,21 @@ void ACourier::Fire()
 
 void ACourier::Move(float Dt,double Now,uint16 Down,uint16 Press,uint16 Release)
 {
-    // A release on this step uses the support from the preceding physics step.
-    if((Release&Spring) && bCharging && Anchors)
-    {
-        Charge=FMath::Clamp((Now-ChargeAt)/0.6,0.,1.);
-        Fire();
-        return;
-    }
-    WaitForAir&=Touch&Down;
-    const uint8 Target=Down&BothPads&(Touch|Anchors)&~WaitForAir;
-    Pin(Target);
-    if(!Anchors) { bCharging=false; Charge=0; }
-    if(Anchors && (Press&Spring)) { ChargeAt=Now; bCharging=true; }
+    // A launch cannot use the contact left over from its own takeoff.
+    if(bTakingOff && (!Touch || Body->GetPhysicsLinearVelocity().Z<=0.)) bTakingOff=false;
+    const bool Supported=Touch!=0 && !bTakingOff;
+    if(!Supported) { bCharging=false; Charge=0.; }
+    if(Supported && (Press&Spring)) { ChargeAt=Now; bCharging=true; }
     if(bCharging)
     {
         const double Old=Charge;
-        Charge=FMath::Clamp((Now-ChargeAt)/0.6,0.,1.);
+        Charge=FMath::Clamp((Now-ChargeAt)/CourierTuning::ChargeSeconds,0.,1.);
+        if(Release&Spring) { Fire(); return; }
         if(Charge>=1 && Old<1) Sound(TEXT("Full"));
     }
     const int Lean=int(bool(Down&ForwardLean))-int(bool(Down&BackLean));
     const int Turn=int(bool(Down&TurnRight))-int(bool(Down&TurnLeft));
-    if(Anchors) Aim(Dt,Lean,Turn,Down);
+    if(Supported) SteerGround(Dt,Lean,Turn);
     else if(Airborne()) SteerAir(Dt,Lean,Turn);
 }
 
@@ -226,13 +221,16 @@ void ACourier::Tick(float Dt)
     }
     AnimateBurst(Now);
     if(Finished()) return;
+    const uint8 OldContact=Touch;
     if(!bBlown) UpdatePads();
     if(!bStarted)
     {
-        if(!(Press&Touch&BothPads)) return;
+        if(!(Press&(ForwardLean|BackLean|TurnLeft|TurnRight|Spring))) return;
+        StartPhysics();
         bStarted=true;
         Deadline=bClockEnabled?Now+FrozenTime:0.;
     }
+    if(!OldContact && Touch && Now-ReleasedAt>.25) Sound(TEXT("Latch"));
     Resolve(Now,Dt,Down,Press,Release);
     Look();
     Previous=CabinetCenter();
@@ -245,12 +243,12 @@ double ACourier::Tilt() const
 
 void ACourier::Look()
 {
-    // The feet stay planted. The cabinet rides down the struts before the release.
+    // Compression follows the moving feet. It never moves or stops the rigid body.
     // Follow-through is visual only. Fire() applies the sole physics impulse.
     const double Age=GetWorld()->GetTimeSeconds()-ReleasedAt;
     double Drop=bCharging ? 26.*Charge : 0.;
     double Reach=0.;
-    if(!bBlown && !Anchors && ReleasedAt>=0 && Age<0.32)
+    if(!bBlown && !bCharging && ReleasedAt>=0 && Age<0.32)
     {
         const double Lift=FMath::Clamp(Age/.085,0.,1.);
         const double Return=FMath::Clamp((Age-.085)/.235,0.,1.);
@@ -267,7 +265,7 @@ void ACourier::Look()
         Pistons[I]->SetRelativeScale3D({.095,.095,Length/100.});
         Pistons[I]->SetRelativeLocation({0,0,7.+Length*.5});
     }
-    if(Anchors) CameraYaw=PivotYaw;
+    if(Touch && GetActorUpVector().Z>.25) CameraYaw=GetActorRotation().Yaw;
 }
 
 void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)

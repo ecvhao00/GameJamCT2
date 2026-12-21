@@ -80,9 +80,10 @@ void ACourierHUD::DrawHUD()
     for(int I=0;I<2;++I)
     {
         const int Bit=1<<I;
-        const TCHAR* T=P->bBlown?TEXT("분리"):(P->Anchors&Bit)?TEXT("고정"):(P->Touch&Bit)?TEXT("닿음"):TEXT("공중");
-        Label(FString::Printf(TEXT("%s   %s"),I?TEXT("우클릭"):TEXT("좌클릭"),T),I?244:-244,
-            Bottom-58,1.12f,(P->Anchors&Bit)?Mint:White);
+        const bool Contact=(P->Touch&Bit)!=0;
+        const TCHAR* T=P->bBlown?TEXT("분리"):Contact?TEXT("접지"):TEXT("공중");
+        Label(FString::Printf(TEXT("%s   %s"),I?TEXT("오른발"):TEXT("왼발"),T),I?244:-244,
+            Bottom-58,1.12f,Contact?Mint:White);
     }
     Label(FString::Printf(TEXT("SPACE    %d%%"),FMath::RoundToInt(P->Charge*100)),0,Bottom-70,.91f,Gold);
     Box(0,Bottom-51,252,10,FLinearColor(.1f,.16f,.24f));
@@ -90,19 +91,21 @@ void ACourierHUD::DrawHUD()
     if(!P->bStarted)
     {
         Box(0,Bottom-165,668,63,Ink);
-        Label(TEXT("양쪽 클릭으로 발 고정"),0,Bottom-146,1.21f,Mint);
-        Label(TEXT("한 발  A/D 회전    ·    W/S 기울이기    ·    Space 충전 후 놓기"),0,Bottom-117,.93f,White);
+        Label(TEXT("WASD 또는 Space로 출발"),0,Bottom-146,1.21f,Mint);
+        Label(TEXT("A/D 회전    ·    W/S 기울이기    ·    Space 충전 후 놓기"),0,Bottom-117,.93f,White);
     }
     if(P->Airborne())
     {
         Box(0,Bottom-151,606,47,Ink);
-        Label(TEXT("공중 조절     W/S  앞뒤     A/D  좌우     ·     양쪽 클릭으로 착지"),0,Bottom-128,1.f,Mint);
+        Label(TEXT("공중 조절     W/S 앞뒤    ·    A/D 좌우    ·    발부터 착지"),0,Bottom-128,1.f,Mint);
     }
-    else if(P->Anchors)
+    else if(P->bStarted && !P->Finished() && !P->bBlown)
     {
-        Box(0,Bottom-151,551,47,Ink);
-        Label(P->Anchors==BothPads ? TEXT("W/S  각도 조절   ·   키를 놓으면 각도 유지") :
-            TEXT("A/D  한 발 회전    ·    W/S  각도 조절"),0,Bottom-128,1.05f,White);
+        Box(0,Bottom-151,572,47,Ink);
+        if(!P->Touch) Label(TEXT("본체가 넘어졌어요   ·   R 재시작"),0,Bottom-128,1.05f,Gold);
+        else if(P->Touch!=ACourier::BothFeet)
+            Label(TEXT("한 발 접지    ·    발사 속력 70%"),0,Bottom-128,1.05f,Gold);
+        else Label(TEXT("W/S 기울이기   ·   A/D 회전   ·   Space 놓아 발사"),0,Bottom-128,1.05f,White);
     }
     if(P->bBlown)
     {

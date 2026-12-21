@@ -1,4 +1,5 @@
 #include "Courier.h"
+#include "CourierTuning.h"
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
 #include "Engine/World.h"
@@ -30,8 +31,8 @@ void ACourier::Detonate(double Now)
     Deadline=0;
     bCharging=false;
     Charge=0;
-    Touch=WaitForAir=0;
-    Pin(0);
+    Touch=0;
+    bTakingOff=false;
     FVector Direction=GetActorUpVector();
     const FVector Velocity=Body->GetPhysicsLinearVelocity();
     const FVector Spin=Body->GetPhysicsAngularVelocityInRadians();
@@ -45,7 +46,7 @@ void ACourier::Detonate(double Now)
     Bomb->SetVisibility(false,true);
     Body->SetPhysicsLinearVelocity(Velocity);
     Body->SetPhysicsAngularVelocityInRadians(Spin);
-    Body->AddImpulse(Direction*1100,NAME_None,true);
+    Body->AddImpulse(Direction*CourierTuning::BurstSpeed,NAME_None,true);
     Sound(TEXT("Burst"));
 }
 
@@ -57,7 +58,6 @@ void ACourier::Finish(int32 Points,const TCHAR* Reason)
     Deadline=0;
     Charge=0;
     bCharging=false;
-    Anchors=0;
     if(Score)
     {
         ++Awards;
