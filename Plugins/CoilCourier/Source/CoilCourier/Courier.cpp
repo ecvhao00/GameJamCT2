@@ -71,15 +71,16 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
     auto* System=ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer());
     auto* Enhanced=CastChecked<UEnhancedInputComponent>(Input);
     if(!System) return;
-    PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
+    UpdateMenuInputMode();
     Controls=NewObject<UInputMappingContext>(this);
     const FKey Keys[]={EKeys::W,EKeys::S,
-        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6,EKeys::V,EKeys::LeftShift,EKeys::Enter,EKeys::C,EKeys::Tab,EKeys::H};
+        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6,EKeys::V,EKeys::LeftShift,EKeys::Enter,EKeys::Escape,EKeys::Tab,EKeys::H};
     for(int32 I=0;I<UE_ARRAY_COUNT(Keys);++I)
     {
         auto* Action=NewObject<UInputAction>(Controls);
         Action->ValueType=EInputActionValueType::Boolean;
         Controls->MapKey(Action,Keys[I]);
+        if(Keys[I]==EKeys::Escape) Controls->MapKey(Action,EKeys::BackSpace);
         Enhanced->BindAction(Action,ETriggerEvent::Started,this,&ACourier::Button,1<<I,true);
         Enhanced->BindAction(Action,ETriggerEvent::Completed,this,&ACourier::Button,1<<I,false);
         Enhanced->BindAction(Action,ETriggerEvent::Canceled,this,&ACourier::Button,1<<I,false);
@@ -152,6 +153,7 @@ void ACourier::BeginPlay()
 #endif
     MakeCourse();
     ResetRun();
+    InitMenus();
 }
 
 bool ACourier::UseAudio() const
@@ -192,9 +194,11 @@ void ACourier::UpdateAudio(float Dt,double Now,double RealNow)
     const float RealDt=FMath::Clamp(float(GetWorld()->GetTime().GetDeltaRealTimeSeconds()),0.001f,0.1f);
 
     // 1. Smooth BGM pitch (slow-mo dip) & volume ducking (splash / failure / result)
-    const float TargetPitch=bSlow ? 0.62f : 1.0f;
+    const bool Intro=Screen==EScreen::Departure;
+    const float TargetPitch=bSlow ? 0.62f : Intro && DepartureAge()>1.5 && DepartureAge()<3.3 ? .76f : 1.f;
     float TargetVol=0.28f;
-    if(Finished() && Score.Base==0) TargetVol=0.09f;
+    if(Intro) TargetVol=DepartureAge()<3.4 ? .10f : .21f;
+    else if(Finished() && Score.Base==0) TargetVol=0.09f;
     else if(Finished() && Score.Base>0 && CurrentBgmName!=TEXT("BGM_Result")) TargetVol=0.11f;
     else if(CurrentBgmName==TEXT("BGM_Result")) TargetVol=0.25f;
     else if(bSlow) TargetVol=0.20f;
@@ -431,6 +435,7 @@ void ACourier::StartResetWipe()
 
 void ACourier::CancelResetWipe()
 {
+    bScreenChange=false;
     WipeState=EWipeState::None;
     WipeStartReal=0.;
     bWipeResetDone=false;
@@ -447,7 +452,8 @@ void ACourier::UpdateResetWipe(double RealNow)
     {
         if(!bWipeResetDone)
         {
-            ResetRun();
+            if(bScreenChange) CompleteScreenChange();
+            else ResetRun();
             bWipeResetDone=true;
         }
         WipeState=EWipeState::Hold;
@@ -464,12 +470,20 @@ void ACourier::UpdateResetWipe(double RealNow)
     {
         WipeState=EWipeState::None;
         bWipeResetDone=false;
+        bScreenChange=false;
     }
 }
 
 void ACourier::SelectStage(int32 Number)
 {
+    if(!CanEnter(Number)) return;
     CancelResetWipe();
+    LoadStage(Number);
+}
+
+void ACourier::LoadStage(int32 Number)
+{
+    if(!CanEnter(Number)) return;
     Stage=FMath::Clamp(Number,0,10);
     PendingStage=INDEX_NONE;
     bSide=false;
@@ -483,14 +497,20 @@ void ACourier::Tick(float Dt)
 #if !UE_BUILD_SHIPPING
     DriveChecks(Dt);
     CheckStages(Dt);
+    CheckMenus();
 #endif
     const double Now=GetWorld()->GetTimeSeconds();
     const double RealNow=GetWorld()->GetRealTimeSeconds();
     Blocked&=Held;
     const uint16 Down=Held&~Blocked, Press=Down&~Last, Release=Last&~Down;
     Last=Down;
+    if(HandleMenus(Press))
+    {
+        UpdateResetWipe(RealNow);
+        UpdateAudio(Dt,Now,RealNow);
+        return;
+    }
     if(PendingStage!=INDEX_NONE) { SelectStage(PendingStage); return; }
-    if(Press&Practice) { SelectStage(Stage?0:1); return; }
     if((Stage && !bStarted && (Press&ChangeRoute)) || (Score.Base && (Press&Advance)))
     {
         SelectStage(Stage%10+1);
@@ -615,7 +635,7 @@ void ACourier::Look()
 
 void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)
 {
-    bool Map=(Held&ViewMap)!=0;
+    bool Map=Screen==EScreen::Playing && (Held&~Blocked&ViewMap)!=0;
 #if !UE_BUILD_SHIPPING
     static const bool Overview=FParse::Param(FCommandLine::Get(),TEXT("CoilOverview"));
     Map|=Overview;
@@ -650,4 +670,5 @@ void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)
     }
     View.Rotation=(Focus+FVector(0,0,14)+Orbit.Vector()*85-View.Location).Rotation();
     View.FOV=74;
+    if(Screen==EScreen::Departure) DepartureCamera(View);
 }

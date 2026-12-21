@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/SaveGame.h"
 #include "Courier.generated.h"
 
 class UBoxComponent;
@@ -16,6 +17,15 @@ class UPhysicalMaterial;
 class UAudioComponent;
 class UFont;
 class UTexture2D;
+
+UCLASS()
+class UCourierRecords : public USaveGame
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(SaveGame) TArray<int32> BestScores;
+    UPROPERTY(SaveGame) bool bSawDeparture=false;
+};
 
 UCLASS()
 class COILCOURIER_API ACourierMode : public AGameModeBase
@@ -31,12 +41,17 @@ class COILCOURIER_API ACourierHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD() override;
+    void DrawStars(float X,float Y,float Radius,int32 Count,float Age=1.f);
 private:
     UPROPERTY() TObjectPtr<UFont> DisplayFont;
     UPROPERTY() TObjectPtr<UFont> BodyFont;
     UPROPERTY() TObjectPtr<UTexture2D> ResultBgTex;
     UPROPERTY() TObjectPtr<UTexture2D> SuccessBurstTex;
     UPROPERTY() TObjectPtr<UTexture2D> VictoryIllustTex;
+    UPROPERTY() TObjectPtr<UTexture2D> TitlePortrait;
+    UPROPERTY() TObjectPtr<UTexture2D> TitleBackground;
+    UPROPERTY() TArray<TObjectPtr<UTexture2D>> StageThumbs;
+    void DrawMenu(const class ACourier* P);
     bool bAssetsLoaded=false;
     TArray<FString> ExternalTips;
     TArray<int32> TipBag;
@@ -57,7 +72,7 @@ enum ECourierButton : uint16
 {
     ForwardLean=1, BackLean=2, TurnLeft=4, TurnRight=8,
     Spring=16, Retry=32, ChangeRoute=64, ToggleClock=128, ChangeVista=256, SlowMotion=512,
-    Advance=1024, Practice=2048, ViewMap=4096, ToggleHUD=8192
+    Advance=1024, MenuBack=2048, ViewMap=4096, ToggleHUD=8192
 };
 
 USTRUCT()
@@ -151,11 +166,39 @@ private:
     bool bClockEnabled=true;
     double FrozenTime=10;
     bool bCharging=false, bStarted=false, bSide=false, bHideHUD=false;
-    // Stage 0 is the original flat practice course.
+    // Stage 0 is reserved for the original physics fixtures.
     int32 Stage=1, PendingStage=INDEX_NONE, Vista=0;
+    enum class EScreen : uint8 { Title, Select, Departure, Playing };
+    EScreen Screen=EScreen::Title;
+    EScreen WipeTarget=EScreen::Title;
+    bool bScreenChange=false;
+    int32 TitleChoice=0, SelectedStage=1;
+    FVector2D LastPointer=FVector2D(-1,-1);
+    UPROPERTY() TObjectPtr<UCourierRecords> Records;
+    FString RecordSlot;
+    bool bPreviewAll=false;
+    double DepartureStart=0.;
+    int32 DepartureCue=0;
+    double DepartureAge() const;
+    void UpdateDeparture();
+    void DepartureCamera(FMinimalViewInfo& View) const;
+    void SaveRecords();
+    int32 LastOpenStage() const;
+    bool CanEnter(int32 Number) const;
+    bool CanSelect() const { return Records && Records->bSawDeparture; }
+    void InitMenus();
+    void UpdateMenuInputMode();
+    void StartScreenChange(EScreen Target);
+    void CompleteScreenChange();
+    bool HandleMenus(uint16 Press);
+    void RecordScore();
+#if !UE_BUILD_SHIPPING
+    void CheckMenus();
+#endif
     double TakeoffZ=0.;
-    void RequestStage(int32 Number) { PendingStage=Number; }
+    void RequestStage(int32 Number);
     void SelectStage(int32 Number);
+    void LoadStage(int32 Number);
     void MakePractice(USceneComponent* Root);
     void MakeStage(USceneComponent* Root);
     int32 LaunchCount=0;

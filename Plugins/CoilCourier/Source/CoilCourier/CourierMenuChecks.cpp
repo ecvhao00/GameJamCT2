@@ -1,0 +1,164 @@
+#include "Courier.h"
+#if !UE_BUILD_SHIPPING
+#include "CourierTuning.h"
+#include "Engine/World.h"
+#include "InputKeyEventArgs.h"
+#include "Kismet/GameplayStatics.h"
+#include "UnrealClient.h"
+
+// Run with -game -benchmark -fps=60 -CoilMenuCheck. A separate throwaway slot
+// exercises the real save path without affecting the player's best scores.
+void ACourier::CheckMenus()
+{
+    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("CoilMenuCheck"));
+    if(!Enabled) return;
+    static int Frame=0,Failures=0;
+    ++Frame;
+    auto Test=[](bool Ok,const TCHAR* Label)
+    {
+        if(!Ok) ++Failures;
+        UE_LOG(LogTemp,Display,TEXT("MENU TEST %s %s"),Ok?TEXT("PASS"):TEXT("FAIL"),Label);
+    };
+    auto Key=[](APlayerController* PC,FKey K,EInputEvent Event)
+    {
+        PC->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),K,Event,FPlatformTime::Cycles64()));
+    };
+    auto Tap=[&](int At,FKey K)
+    {
+        if(Frame==At || Frame==At+2)
+            Key(CastChecked<APlayerController>(GetController()),K,Frame==At ? IE_Pressed : IE_Released);
+    };
+    auto Shot=[](const TCHAR* Name)
+    {
+        FString Dir;
+        if(FParse::Value(FCommandLine::Get(),TEXT("CoilMenuShots="),Dir))
+            FScreenshotRequest::RequestScreenshot(FPaths::Combine(Dir,FString(Name)+TEXT(".png")),false,false);
+    };
+    if(Frame==40)
+    {
+        using CourierTuning::StarsForScore;
+        Test(Screen==EScreen::Title && !bStarted,TEXT("title ready"));
+        Test(!StarsForScore(0) && StarsForScore(700)==1 && StarsForScore(1099)==1 &&
+            StarsForScore(1100)==2 && StarsForScore(1399)==2 && StarsForScore(1400)==3,TEXT("star thresholds"));
+        Shot(TEXT("Title"));
+    }
+    FString Film;
+    if(Frame>=30 && Frame<450 && Frame%2==0 && FParse::Value(FCommandLine::Get(),TEXT("CoilFilm="),Film))
+        FScreenshotRequest::RequestScreenshot(FPaths::Combine(Film,FString::Printf(TEXT("Take%03d.png"),(Frame-30)/2)),false,false);
+    Tap(44,EKeys::S);
+    Tap(48,EKeys::Zero);
+    if(Frame==54) Test(!CanSelect() && Screen==EScreen::Title && TitleChoice==0,TEXT("selection locked before first departure"));
+    Tap(60,EKeys::Enter);
+    if(Frame==99) Shot(TEXT("Face"));
+    if(Frame==165) Shot(TEXT("PullBack"));
+    if(Frame==213) Shot(TEXT("Body"));
+    if(Frame==269) Shot(TEXT("Burst"));
+    if(Frame==281) Shot(TEXT("Hero"));
+    if(Frame==341) Shot(TEXT("Orbit"));
+    Tap(115,EKeys::Zero);
+    Tap(233,EKeys::Escape);
+    Tap(280,EKeys::SpaceBar);
+    Tap(355,EKeys::T);
+    if(Frame==380)
+        Test(Screen==EScreen::Departure && Stage==1 && !bStarted && Remaining()==10.,TEXT("intro cannot be interrupted"));
+    if(Frame==419)
+    {
+        const auto* Save=Cast<UCourierRecords>(UGameplayStatics::LoadGameFromSlot(RecordSlot,0));
+        Test(Screen==EScreen::Playing && CanSelect() && Save && Save->bSawDeparture && !bStarted && Remaining()==10.,TEXT("first entry saved, ready at 10 s"));
+        Shot(TEXT("Ready"));
+    }
+    Tap(420,EKeys::Zero);
+    Tap(425,EKeys::T);
+    if(Frame==430) Test(Stage==1 && LastOpenStage()==1,TEXT("locked shortcuts"));
+    Tap(455,EKeys::Escape);
+    Tap(504,EKeys::D);
+    Tap(508,EKeys::Two);
+    if(Frame==515)
+    {
+        Test(Screen==EScreen::Select && SelectedStage==1,TEXT("locked cards"));
+        Shot(TEXT("Locked"));
+    }
+    Tap(519,EKeys::BackSpace);
+    if(Frame==566) Shot(TEXT("TitleOpen"));
+    Tap(570,EKeys::SpaceBar);
+    if(Frame==615) Test(Stage==1 && Screen==EScreen::Playing && !bStarted,TEXT("subsequent start skips reveal"));
+    Tap(617,EKeys::SpaceBar);
+    if(Frame==623)
+    {
+        Test(bStarted,TEXT("gameplay input"));
+        Finish(0,TEXT("test"));
+        Test(LastOpenStage()==1,TEXT("failure cannot unlock"));
+        SelectStage(1);
+        bTimeEligible=false;
+        Finish(700,TEXT(""));
+        Test(LastOpenStage()==2 && Records->BestScores[0]==700,TEXT("one-star clear unlocks only 02"));
+    }
+    Tap(629,EKeys::Enter);
+    if(Frame==638)
+    {
+        Test(Stage==2,TEXT("advance to newly unlocked course"));
+        bStarted=true;
+        Deadline=GetWorld()->GetTimeSeconds()+2.;
+        StartedAt=GetWorld()->GetTimeSeconds()-6.;
+        Finish(1000,TEXT(""));
+        Test(Records->BestScores[1]==1100 && LastOpenStage()==3,TEXT("perfect plus 100 unlocks 03"));
+    }
+    Tap(642,EKeys::Enter);
+    if(Frame==649)
+    {
+        Flips=1;
+        bStarted=true;
+        StartedAt=GetWorld()->GetTimeSeconds()-3;
+        Deadline=GetWorld()->GetTimeSeconds()+9;
+        Finish(1000,TEXT(""));
+        const auto* Saved=Cast<UCourierRecords>(UGameplayStatics::LoadGameFromSlot(RecordSlot,0));
+        Test(Stage==3 && LastOpenStage()==4 && Saved && Saved->BestScores[2]==1750,TEXT("saved three-star clear"));
+    }
+    Tap(655,EKeys::SpaceBar);
+    if(Frame==666) Shot(TEXT("Result"));
+    Tap(670,EKeys::R);
+    if(Frame==717)
+    {
+        bTimeEligible=false;
+        Finish(700,TEXT(""));
+        Test(Records->BestScores[2]==1750 && LastOpenStage()==4,TEXT("replay retains best and progress"));
+    }
+    Tap(722,EKeys::Escape);
+    Tap(770,EKeys::Four);
+    if(Frame==778)
+    {
+        Test(Screen==EScreen::Select && SelectedStage==4,TEXT("pick unlocked course"));
+        Shot(TEXT("Ratings"));
+    }
+    auto Chord=[&](int At)
+    {
+        Tap(At,EKeys::F9);
+        for(FKey K : {EKeys::LeftControl,EKeys::LeftShift})
+            if(Frame==At-2 || Frame==At+4) Key(CastChecked<APlayerController>(GetController()),K,Frame<At ? IE_Pressed : IE_Released);
+    };
+    Chord(784);
+    Tap(792,EKeys::Zero);
+    if(Frame==798)
+    {
+        Test(SelectedStage==10 && bPreviewAll,TEXT("session preview on"));
+        SelectStage(10);
+        Finish(1000,TEXT(""));
+        Test(Records->BestScores[9]==0,TEXT("preview cannot write records"));
+        ResetRun();
+    }
+    Chord(806);
+    if(Frame==815)
+    {
+        Test(!bPreviewAll && SelectedStage==4 && LastOpenStage()==4,TEXT("restore campaign locks"));
+        for(int N=4;N<=10;N++)
+        {
+            SelectStage(N);
+            Finish(1000,TEXT(""));
+            Test(Stage==N && LastOpenStage()==FMath::Min(10,N+1),TEXT("one course per clear"));
+        }
+        UGameplayStatics::DeleteGameInSlot(RecordSlot,0);
+        UE_LOG(LogTemp,Display,TEXT("MENU TEST END failures=%d"),Failures);
+        FPlatformMisc::RequestExit(false);
+    }
+}
+#endif

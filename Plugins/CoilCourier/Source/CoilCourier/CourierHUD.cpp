@@ -120,8 +120,6 @@ void ACourierHUD::UpdateRandomTip(const ACourier* P,double RealNow)
         TEXT("W/S 기울이기 · A/D 회전 · Space 충전 후 놓기"),
         TEXT("왼쪽 Shift로 한 판에 6초간 0.25배속 슬로우 모션을 쓸 수 있어요!"),
         TEXT("Tab을 누르고 있으면 출발 전에도 전체 코스 지도를 살펴볼 수 있어요!"),
-        TEXT("F6으로 시간제한을 켜고 끄며 자유롭게 연습할 수 있어요!"),
-        TEXT("V 키로 도시 낮 · 숲과 호수 · 사막 석양 원경 테마를 바꿀 수 있어요!"),
         TEXT("공중의 비눗방울 회중시계에 몸통이 닿으면 제한시간 +2초!"),
         TEXT("도착 시 속력이 6 m/s 이상이면 고속 돌파 보너스 +200점!")
     };
@@ -321,7 +319,11 @@ void ACourierHUD::DrawHUD()
     // =========================================================================
     // FINISHED STATES: Delivery Failed.. (1s -> auto-wipe) OR Delivery Success!! + Choreographed Result
     // =========================================================================
-    if(P->Finished())
+    if(P->Screen!=ACourier::EScreen::Playing)
+    {
+        DrawMenu(P);
+    }
+    else if(P->Finished())
     {
         const double Elapsed=FMath::Max(0.,RealNow-P->FinishedRealAt)+(P->Score.Base>0 ? P->ResultSkipOffset : 0.);
         if(!FMath::IsNearlyEqual(LastAudioFinishStamp,P->FinishedRealAt,1e-4))
@@ -732,11 +734,14 @@ void ACourierHUD::DrawHUD()
                                 DrawPopText(KeyStr,NCX,KCY,true,20.f,Ink,0.f,FLinearColor::Transparent,0.f,0.f,0.5f,0.5f);
                             }
 
-                            DrawPopText(TEXT("1~0 스테이지 이동"), W-142.f*U, H-18.f*U, false, 15.f, Cream, 2.8f, Ink, 2.f, 2.f, 0.5f, 0.5f);
                         }
                     }
 
                     // 6. PHASE 3: BOTTOM-LEFT TOTAL SCORE ("총점 :" + HUGE ZOOM -> 딱지치기 SLAM!)
+                    if(Course && Elapsed>=SlamHit)
+                    {
+                        DrawStars(LeftX+102.f*U,H-190.f*U,30.f*U,CourierTuning::StarsForScore(S.Total()),float(Elapsed-SlamHit));
+                    }
                     if(Elapsed >= TotalStart)
                     {
                         const float TotalY=H-92.f*U;
@@ -1071,6 +1076,10 @@ void ACourierHUD::DrawHUD()
         // Centered punchy "RETRY!" pop-art stamp riding the halftone curtain
         const float CX=W*0.5f, CY=H*0.5f;
         FScopedCanvasXform StampXf(Canvas,MakeScaleRotateAround(CX,CY,BadgeScale,-6.f));
-        DrawPopText(TEXT("RETRY!!"), CX, CY, true, 88.f, Gold, 8.5f, Scarlet, 8.f, 10.f, 0.5f, 0.5f);
+        const TCHAR* Label=TEXT("RETRY!!");
+        if(P->bScreenChange)
+            Label=P->WipeTarget==ACourier::EScreen::Playing ? TEXT("GO!!") :
+                P->WipeTarget==ACourier::EScreen::Select ? TEXT("STAGE SELECT") : TEXT("TITLE");
+        DrawPopText(Label, CX, CY, true, 88.f, Gold, 8.5f, Scarlet, 8.f, 10.f, 0.5f, 0.5f);
     }
 }

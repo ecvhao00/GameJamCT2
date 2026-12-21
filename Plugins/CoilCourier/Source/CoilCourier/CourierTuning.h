@@ -19,6 +19,12 @@ namespace CourierTuning
     inline constexpr double SlowBudgetSeconds = 6.; // Real seconds per run, independent of SlowFactor.
 
     inline constexpr double DegreesPerFlip = 300.;
+    inline constexpr int32 TwoStarScore = 1100;
+    inline constexpr int32 ThreeStarScore = 1400;
+    inline constexpr int32 StarsForScore(int32 Points)
+    {
+        return Points>=ThreeStarScore ? 3 : Points>=TwoStarScore ? 2 : Points>0 ? 1 : 0;
+    }
     inline constexpr int32 FlipPoints = 250;
     inline constexpr double FastArrival = 600.;
     inline constexpr int32 FastPoints = 200;

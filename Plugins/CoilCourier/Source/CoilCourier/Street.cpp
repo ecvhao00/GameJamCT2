@@ -1,3 +1,4 @@
+#include "Street.h"
 #include "Courier.h"
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -12,8 +13,6 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
-
-#include "Street.h"
 
 namespace Street
 {

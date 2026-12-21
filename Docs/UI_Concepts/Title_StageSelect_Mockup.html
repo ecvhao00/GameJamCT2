@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=1280, initial-scale=1.0" />
-<title>Spring Drop — 타이틀 &amp; 스테이지 선택 UI 시안 (Pop-Art v2)</title>
+<title>Amazing Vending Machine Delivery Action — 타이틀 &amp; 스테이지 선택 UI 시안 (Pop-Art v2)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Jua&family=Noto+Sans+KR:wght@700;900&display=swap" rel="stylesheet" />
@@ -221,23 +221,6 @@
     0%, 100% { transform: translateY(16px) rotate(2.5deg); }
     50%      { transform: translateY(4px) rotate(1.2deg); }
   }
-  /* Cheerful comic ribbon tucked cleanly over the base of the neck (reinforces neck-up crop!) */
-  .neck-ribbon {
-    position: absolute;
-    right: 40px;
-    bottom: 22px;
-    z-index: 14;
-    background: var(--scarlet);
-    color: var(--cream);
-    border: 5px solid var(--ink);
-    box-shadow: 6px 7px 0 var(--ink);
-    padding: 8px 24px;
-    transform: rotate(-3.5deg);
-    font-size: 20px;
-    letter-spacing: 0.5px;
-  }
-  .neck-ribbon span { color: var(--gold); }
-
   /* Optional Artist Safe-Zone Guide Overlay */
   .guide-overlay {
     position: absolute;
@@ -304,46 +287,18 @@
   .title-left {
     position: absolute;
     left: 54px;
-    top: 32px;
+    top: 55px;
     width: 600px;
     z-index: 15;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
   }
-  .kicker-pill {
-    background: var(--cream);
-    color: var(--scarlet);
-    border: 4px solid var(--ink);
-    box-shadow: 5px 5px 0 var(--ink);
-    padding: 5px 16px;
-    font-size: 18px;
-    transform: rotate(-3deg);
-    margin-bottom: 10px;
-  }
-  .logo-wrap {
-    transform: rotate(-5.5deg);
-    line-height: 0.90;
-    margin-bottom: 14px;
-  }
-  .logo-spring {
-    display: block;
-    font-size: 98px;
-    color: var(--scarlet);
-    -webkit-text-stroke: 13px var(--ink);
-    filter: drop-shadow(7px 9px 0 var(--gold)) drop-shadow(11px 13px 0 var(--ink));
-    letter-spacing: 2px;
-  }
-  .logo-drop {
-    display: block;
-    font-size: 102px;
-    color: var(--gold);
-    margin-left: 42px;
-    margin-top: -8px;
-    -webkit-text-stroke: 13px var(--ink);
-    filter: drop-shadow(7px 9px 0 var(--mint)) drop-shadow(11px 13px 0 var(--ink));
-    letter-spacing: 3px;
-  }
+  .logo-wrap { transform: rotate(-4deg); margin: 0 0 27px; line-height: 1.05; }
+  .logo-wrap span { display:block; white-space:nowrap; -webkit-text-stroke:12px var(--ink); filter:drop-shadow(6px 9px 0 var(--ink)); }
+  .logo-a { font-size:100px; color:var(--scarlet); }
+  .logo-b { font-size:70px; color:var(--gold); }
+  .logo-c { font-size:70px; color:var(--mint); margin-left:18px; }
   .subtitle-bar {
     background: var(--ink);
     color: var(--mint);
@@ -393,13 +348,6 @@
     transform: rotate(-1.2deg);
     width: 356px;
   }
-  .menu-btn.tertiary {
-    background: var(--gold);
-    color: var(--ink);
-    transform: rotate(-2deg);
-    width: 318px;
-    padding: 10px 20px;
-  }
   .menu-label {
     font-family: var(--font-display);
     font-size: 28px;
@@ -408,7 +356,6 @@
     align-items: center;
     gap: 10px;
   }
-  .menu-btn.tertiary .menu-label { font-size: 24px; }
   .keycap {
     background: var(--ink);
     color: var(--gold);
@@ -420,20 +367,15 @@
   }
   .menu-btn.secondary .keycap { color: var(--mint); }
 
-  .title-footer {
-    position: absolute;
-    left: 54px;
-    bottom: 24px;
-    z-index: 16;
-    font-size: 15px;
-    color: var(--cream);
-    -webkit-text-stroke: 4px var(--ink);
-    paint-order: stroke fill;
-    filter: drop-shadow(2px 3px 0 var(--ink));
-  }
+  .secondary:disabled { background:#3d486b; color:#b1bbcf; pointer-events:none; }
+  .scard.locked { pointer-events:none; }
+  .scard.locked .scard-thumb { opacity:.18; }
+  .scard.locked .scard-info { text-align:center; justify-content:space-around; }
+  .padlock { position:absolute; inset:25% 0; text-align:center; font-size:46px; }
+  .lock-band { background:#ffd21a; color:#111933; font:20px var(--font-display); border:3px solid #111933; transform:rotate(-5deg); box-shadow:3px 4px #111933; }
 
   /* =========================================================
-     SCREEN B: STAGE SELECT SCREEN (10 COURSES + PRACTICE)
+     SCREEN B: STAGE SELECT SCREEN (10 COURSES)
      ========================================================= */
   .stage-screen {
     background:
@@ -479,28 +421,6 @@
     -webkit-text-stroke: 9px var(--ink);
     filter: drop-shadow(5px 6px 0 var(--scarlet));
   }
-  .world-tabs {
-    display: flex;
-    gap: 10px;
-  }
-  .wtab {
-    font-family: var(--font-body);
-    font-size: 17px;
-    padding: 8px 14px;
-    border: 4px solid var(--ink);
-    box-shadow: 4px 5px 0 var(--ink);
-    background: #233362;
-    color: var(--cream);
-    cursor: pointer;
-    transform: rotate(1.5deg);
-    transition: transform 0.12s ease;
-  }
-  .wtab:hover { transform: translateY(-2px) rotate(1.5deg); }
-  .wtab.active { background: var(--mint); color: var(--ink); transform: rotate(-1.5deg) scale(1.05); }
-  .wtab[data-theme="0"].active { background: #5BB2F5; color: var(--ink); }
-  .wtab[data-theme="1"].active { background: var(--mint); color: var(--ink); }
-  .wtab[data-theme="2"].active { background: #FFAE42; color: var(--ink); }
-
   .stage-body {
     position: relative;
     z-index: 10;
@@ -538,7 +458,6 @@
     background: #263A74;
     z-index: 4;
   }
-  .scard.dimmed { opacity: 0.28; filter: grayscale(0.6); }
   .scard-stripe { height: 6px; width: 100%; flex-shrink: 0; }
   .theme-0 .scard-stripe { background: #5BB2F5; }
   .theme-1 .scard-stripe { background: var(--mint); }
@@ -576,18 +495,7 @@
     padding: 2px 5px;
     border: 2px solid var(--ink);
   }
-  .scard-stamp {
-    position: absolute;
-    right: 5px; bottom: 4px;
-    background: var(--scarlet);
-    color: var(--gold);
-    font-family: var(--font-display);
-    font-size: 11px;
-    padding: 1px 6px;
-    border: 2px solid var(--ink);
-    transform: rotate(-7deg);
-  }
-  .scard-stamp.new { background: var(--mint); color: var(--ink); }
+  .stars { color: var(--gold); text-align:center; font-size:24px; letter-spacing:3px; }
   .scard-info {
     padding: 7px 8px;
     flex: 1;
@@ -718,19 +626,6 @@
     white-space: nowrap;
   }
   .go-btn:hover { background: #3DFFCC; transform: rotate(-1.5deg) scale(1.03); }
-  .prac-btn {
-    background: var(--gold);
-    color: var(--ink);
-    border: 4px solid var(--ink);
-    box-shadow: 5px 6px 0 var(--ink);
-    font-family: var(--font-display);
-    font-size: 17px;
-    padding: 11px 11px;
-    cursor: pointer;
-    transform: rotate(1.5deg);
-    white-space: nowrap;
-  }
-  .prac-btn:hover { background: #FFE259; }
 
   /* Halftone Tone Wipe Transition Curtain (matches in-game R wipe!) */
   .wipe-curtain {
@@ -774,7 +669,7 @@
 
 <div class="toolbar">
   <div class="toolbar-left">
-    <span class="toolbar-badge">SPRING DROP UI 시안</span>
+    <span class="toolbar-badge">AVMDA UI 시안</span>
     <span class="toolbar-note">1280×720 Pop-Art v2 기준 · 버튼 클릭 시 톤 배경 와이프 전환 동작</span>
   </div>
   <div class="toolbar-btns">
@@ -800,27 +695,20 @@
     <div class="sparkle s2">★</div>
     <div class="sparkle s3">✦</div>
 
-    <!-- LEFT: Logo & Menu (Deliberately wholesome — zero mention of bomb collar or vending machine!) -->
     <div class="title-left">
-      <div class="kicker-pill">✨ 오늘도 반짝반짝 특급 배달! ✨</div>
       <div class="logo-wrap">
-        <span class="logo-spring pop">SPRING</span>
-        <span class="logo-drop pop">DROP</span>
+        <span class="logo-a pop">Amazing</span>
+        <span class="logo-b pop">Vending Machine</span>
+        <span class="logo-c pop">Delivery Action</span>
       </div>
       <div class="subtitle-bar">두근두근 <em>현관 특급 배달</em> 대작전!</div>
 
       <div class="title-menu">
-        <button class="menu-btn primary" onclick="switchScreen('stage')">
+        <button class="menu-btn primary" onclick="playWipe('GO!!', () => {document.getElementById('choose').disabled=false;togglePeek()})">
           <span class="menu-label">▶ 배달 출발!</span>
-          <span class="keycap">ENTER</span>
         </button>
-        <button class="menu-btn secondary" onclick="switchScreen('stage')">
+        <button class="menu-btn secondary" id="choose" disabled onclick="switchScreen('stage')">
           <span class="menu-label">스테이지 선택</span>
-          <span class="keycap">1 ~ 0</span>
-        </button>
-        <button class="menu-btn tertiary" onclick="switchScreen('stage')">
-          <span class="menu-label">7m 연습장</span>
-          <span class="keycap">C</span>
         </button>
       </div>
     </div>
@@ -830,12 +718,11 @@
       <div class="portrait-backdrop-circle"></div>
       <img class="portrait-img" src="Title_Fakeout_Portrait.png" alt="목 위까지만 보이는 페이크 타이틀 일러스트" />
     </div>
-    <div class="neck-ribbon"><span>★</span> 최우수 배달원 · 오늘도 전력질주!</div>
 
     <!-- Artist placement safe-zone guide -->
     <div class="guide-overlay" id="guideOverlay">
       <div class="guide-label">최종 타이틀 일러스트 슬롯 · 1024×1024 투명 PNG 권장</div>
-      <div class="guide-cutoff">▲ 목 아래(어깨·자판기·폭탄 목걸이)는 이 리본 아래로 완전 컷오프!</div>
+      <div class="guide-cutoff">▲ 목 아래(어깨·자판기·폭탄 목걸이)는 화면 밖으로 배치</div>
     </div>
 
     <!-- Spoiler comparison peek -->
@@ -844,25 +731,18 @@
       <div class="reveal-caption">실제 게임 시작 직후 본모습 (페이크 대성공!)</div>
     </div>
 
-    <div class="title-footer">W / S 메뉴 이동 · ENTER 결정 · V 원경 미리보기 · H HUD 숨김</div>
   </section>
 
   <!-- =========================================================
-       시안 B: 스테이지 선택 화면 (10개 코스 + 3종 테마 + 연습장)
+       시안 B: 스테이지 선택 화면 (10개 코스 + 3종 테마)
        ========================================================= -->
   <section class="screen stage-screen" id="screen-stage">
     <div class="stage-dots"></div>
 
     <div class="stage-header">
       <div class="stage-head-left">
-        <button class="back-btn" onclick="switchScreen('title')">◀ 타이틀 [ESC]</button>
+        <button class="back-btn" onclick="switchScreen('title')">◀ 타이틀</button>
         <div class="stage-title-main pop">스테이지 선택</div>
-      </div>
-      <div class="world-tabs">
-        <button class="wtab active" data-theme="all" onclick="filterWorld('all', this)">전체 10코스</button>
-        <button class="wtab" data-theme="0" onclick="filterWorld('0', this)">도시 낮 (01~04)</button>
-        <button class="wtab" data-theme="1" onclick="filterWorld('1', this)">숲·호수 (05~07)</button>
-        <button class="wtab" data-theme="2" onclick="filterWorld('2', this)">사막 석양 (08~10)</button>
       </div>
     </div>
 
@@ -886,12 +766,11 @@
           </div>
           <div class="detail-stats">
             <div class="stat-chip">회중시계 / 최대시간<strong id="dClock">1개 · 최대 12초</strong></div>
-            <div class="stat-chip">최고 기록 (예시)<strong id="dScore">1,950점</strong></div>
+            <div class="stat-chip">최고 기록 (예시)<strong id="dScore">1,950점  ★★★</strong></div>
           </div>
         </div>
         <div class="detail-actions">
-          <button class="go-btn" onclick="playWipe('STAGE GO!!')">배달 시작! [ENTER]</button>
-          <button class="prac-btn" onclick="playWipe('연습장!!')">연습장 [C]</button>
+          <button class="go-btn" onclick="playWipe('STAGE GO!!')">배달 시작! ▶</button>
         </div>
       </aside>
     </div>
@@ -899,60 +778,68 @@
 
   <!-- Halftone Tone Wipe Curtain -->
   <div class="wipe-curtain" id="wipeCurtain">
-    <div class="wipe-label" id="wipeLabel">SPRING DROP!</div>
+    <div class="wipe-label" id="wipeLabel">TITLE</div>
   </div>
 </div>
 
 <script>
 const STAGES = [
-  { id:1, key:'1', theme:0, themeName:'도시 낮', watches:1, best:'1,950점', stamp:'CLEAR',
+  { id:1, key:'1', theme:0, themeName:'도시 낮', watches:1, best:'1,950점',
     title:'첫 배달, 앞마당 횡단보도', hint:'낮은 가드를 넘으세요 · 풀 충전 후 앞으로 약 30°', img:'../Stages/01.png' },
-  { id:2, key:'2', theme:0, themeName:'도시 낮', watches:1, best:'1,600점', stamp:'CLEAR',
+  { id:2, key:'2', theme:0, themeName:'도시 낮', watches:1, best:'1,000점',
     title:'골목 코너 당구샷', hint:'오른쪽 골목으로 꺾거나 사선 담장에 튕기세요', img:'../Stages/02.png' },
-  { id:3, key:'3', theme:0, themeName:'도시 낮', watches:2, best:'1,450점', stamp:'CLEAR',
+  { id:3, key:'3', theme:0, themeName:'도시 낮', watches:2, best:'1,450점',
     title:'자판기 우편함', hint:'왼쪽 골목으로 우회하거나 폭발로 금빛 창문을 통과하세요', img:'../Stages/03.png' },
-  { id:4, key:'4', theme:0, themeName:'도시 낮', watches:2, best:'1,500점', stamp:'CLEAR',
+  { id:4, key:'4', theme:0, themeName:'도시 낮', watches:2, best:'—',
     title:'옥상 택배 3단 계단', hint:'옥상 세 곳을 밟고 올라가세요 · 두 번째는 오른쪽', img:'../Stages/04.png' },
-  { id:5, key:'5', theme:1, themeName:'숲과 호수', watches:3, best:'1,350점', stamp:'CLEAR',
+  { id:5, key:'5', theme:1, themeName:'숲과 호수', watches:3, best:'—',
     title:'호수 징검다리', hint:'좁은 돌다리와 넓은 왼쪽 목교 중 하나를 고르세요', img:'../Stages/05.png' },
-  { id:6, key:'6', theme:1, themeName:'숲과 호수', watches:3, best:'1,200점', stamp:'NEW',
+  { id:6, key:'6', theme:1, themeName:'숲과 호수', watches:3, best:'—',
     title:'미끄러운 얼음 부두', hint:'얼음 위에서 미끄러져 끝의 나무 띠에서 발사하세요', img:'../Stages/06.png' },
-  { id:7, key:'7', theme:1, themeName:'숲과 호수', watches:3, best:'—', stamp:'NEW',
+  { id:7, key:'7', theme:1, themeName:'숲과 호수', watches:3, best:'—',
     title:'통나무 절벽 갈림길', hint:'오른쪽 절벽으로 직행하거나 왼쪽 경사로를 타세요', img:'../Stages/07.png' },
-  { id:8, key:'8', theme:2, themeName:'사막 석양', watches:3, best:'—', stamp:'NEW',
+  { id:8, key:'8', theme:2, themeName:'사막 석양', watches:3, best:'—',
     title:'선인장 협곡 핀볼', hint:'첫 발판에서 왼쪽으로 꺾어 맞은편 메사로 건너세요', img:'../Stages/08.png' },
-  { id:9, key:'9', theme:2, themeName:'사막 석양', watches:3, best:'—', stamp:'NEW',
+  { id:9, key:'9', theme:2, themeName:'사막 석양', watches:3, best:'—',
     title:'메사 관문과 붉은 창문', hint:'낮은 아치 아래로 길게 점프한 뒤 오른쪽으로 우회하세요', img:'../Stages/09.png' },
-  { id:10, key:'0', theme:2, themeName:'사막 석양', watches:4, best:'—', stamp:'FINAL',
+  { id:10, key:'0', theme:2, themeName:'사막 석양', watches:4, best:'—',
     title:'선셋 익스프레스: 최후의 배달', hint:'소금 평원 다음은 왼쪽 왕관 바위 · 금빛 틈은 폭발 지름길', img:'../Stages/10.png' }
 ];
 
 let selectedId = 1;
-let currentFilter = 'all';
+function stars(best) {
+  const score = Number(best.replace(/[^0-9]/g, ''));
+  const count = score >= 1400 ? 3 : score >= 1100 ? 2 : score > 0 ? 1 : 0;
+  return '★'.repeat(count) + '☆'.repeat(3-count);
+}
 
 function renderGrid() {
   const grid = document.getElementById('stageGrid');
   grid.innerHTML = '';
   STAGES.forEach(s => {
-    const dim = currentFilter !== 'all' && String(s.theme) !== currentFilter;
     const card = document.createElement('div');
-    card.className = `scard theme-${s.theme} ${s.id===selectedId?'selected':''} ${dim?'dimmed':''}`;
+    card.className = `scard theme-${s.theme} ${s.id===selectedId?'selected':''}`;
     card.onclick = () => selectStage(s.id);
     card.innerHTML = `
       <div class="scard-stripe"></div>
       <div class="scard-thumb-wrap">
         <img class="scard-thumb" src="${s.img}" alt="Stage ${s.id}" />
         <div class="scard-num">${String(s.id).padStart(2,'0')}</div>
-        <div class="scard-key">KEY ${s.key}</div>
-        <div class="scard-stamp ${s.stamp==='NEW'?'new':''}">${s.stamp}</div>
       </div>
       <div class="scard-info">
         <div class="scard-name">${s.title}</div>
+        <div class="stars">${stars(s.best)}</div>
         <div class="scard-meta">
           <span>${s.themeName}</span>
           <span class="watch-pill">⏱×${s.watches}</span>
         </div>
       </div>`;
+    if(s.id > 1 && STAGES[s.id-2].best === '—') {
+      card.classList.add('locked');
+      card.onclick = null;
+      card.querySelector('.scard-thumb-wrap').insertAdjacentHTML('beforeend', '<div class="padlock">🔒</div>');
+      card.querySelector('.scard-info').innerHTML = '<div class="lock-band">LOCKED</div><div>' + String(s.id-1).padStart(2,'0') + ' 클리어 후<br>잠금 해제</div>';
+    }
     grid.appendChild(card);
   });
 }
@@ -966,17 +853,8 @@ function selectStage(id) {
   document.getElementById('dImg').src = s.img;
   document.getElementById('dHint').textContent = s.hint;
   document.getElementById('dClock').textContent = `${s.watches}개 · 최대 ${10 + s.watches * 2}초`;
-  document.getElementById('dScore').textContent = s.best;
+  document.getElementById('dScore').textContent = s.best + '  ' + stars(s.best);
   renderGrid();
-}
-
-function filterWorld(theme, btn) {
-  currentFilter = theme;
-  document.querySelectorAll('.wtab').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  const firstMatch = STAGES.find(s => theme === 'all' || String(s.theme) === theme);
-  if (firstMatch) selectStage(firstMatch.id);
-  else renderGrid();
 }
 
 function playWipe(text, midCb) {
@@ -992,7 +870,7 @@ function playWipe(text, midCb) {
 function switchScreen(name) {
   const target = document.getElementById(`screen-${name}`);
   if (target.classList.contains('active')) return;
-  playWipe(name === 'stage' ? 'STAGE SELECT!' : 'SPRING DROP!', () => {
+  playWipe(name === 'stage' ? 'STAGE SELECT!' : 'TITLE', () => {
     document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
     target.classList.add('active');
     document.getElementById('btnShowTitle').classList.toggle('active', name === 'title');

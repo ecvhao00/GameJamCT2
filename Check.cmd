@@ -16,7 +16,16 @@ for %%F in (30 60 120) do (
   call :Scenario %%F
   if errorlevel 1 exit /b 1
 )
-echo All three rates passed.
+set "LOG=%CD%\Saved\Checks\Menu.log"
+echo Checking title, stage selection, ratings and saved records...
+"%EDITOR%" "%PROJECT%" -game -NoLiveCoding -unattended -nosplash -nop4 -nosound -nullrhi -benchmark -fps=60 -CoilMenuCheck "-abslog=%LOG%"
+if errorlevel 1 exit /b 1
+findstr /C:"MENU TEST" "%LOG%"
+findstr /C:"MENU TEST FAIL" /C:"Ensure condition failed" /C:"Fatal error:" /C:": Error:" "%LOG%" >nul
+if not errorlevel 1 exit /b 1
+findstr /C:"MENU TEST END failures=0" "%LOG%" >nul
+if errorlevel 1 exit /b 1
+echo All three rates and menu checks passed.
 exit /b 0
 
 :Scenario
