@@ -80,7 +80,7 @@ void ACourier::Finish(int32 Points,const TCHAR* Reason)
         ++Awards;
         RecordScore();
         Sound(TEXT("UI_Success"),0.72f,1.f);
-        Sound(bBlown?TEXT("Delivered"):TEXT("Chime"),0.52f,1.f);
+        Sound(TEXT("Chime"),0.52f,1.f);
     }
     else
     {

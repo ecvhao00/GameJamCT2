@@ -121,7 +121,7 @@ void ACourier::BeginPlay()
     Super::BeginPlay();
     for(const TCHAR* Key:{
         TEXT("Latch"),TEXT("Launch"),TEXT("Full"),TEXT("Beep"),
-        TEXT("Burst"),TEXT("Bonus"),TEXT("Delivered"),TEXT("Chime"),
+        TEXT("Burst"),TEXT("Bonus"),TEXT("Chime"),
         TEXT("BGM_City"),TEXT("BGM_Forest"),TEXT("BGM_Desert"),TEXT("BGM_Result"),
         TEXT("SpringCharge"),TEXT("Flip"),TEXT("BubblePop"),TEXT("SlowIn"),TEXT("SlowOut"),
         TEXT("ReboundHit"),TEXT("BodyThud"),

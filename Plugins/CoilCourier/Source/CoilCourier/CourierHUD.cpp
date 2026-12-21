@@ -935,7 +935,32 @@ void ACourierHUD::DrawHUD()
             }
         }
 
-        // 3. OFF-SCREEN GOAL INDICATOR
+        // 3. TOP-RIGHT: Infinite SHIFT Slow-Mo key hint (no gauge)
+        {
+            const bool bActive=P->bSlow;
+            const float RX=W-28.f*U, RY=22.f*U;
+            const float Pulse=bActive ? (1.f+0.045f*FMath::Sin((float)RealNow*10.f)) : 1.f;
+            FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(RX-95.f*U,RY+22.f*U,Pulse,2.f));
+
+            const FString KeyStr=TEXT("SHIFT");
+            const FString TitleStr=TEXT(" 슬로우 모션");
+            const FVector2D KeySz=MeasureText(KeyStr,MakeFont(true,18.f));
+            const FVector2D TitleSz=MeasureText(TitleStr,MakeFont(true,23.f));
+
+            const float PillW=KeySz.X+22.f*U, PillH=KeySz.Y+8.f*U;
+            const float TitleX=RX;
+            const float PillCX=RX-TitleSz.X-PillW*0.5f-6.f*U;
+            const float Row1CY=RY+14.f*U;
+
+            DrawPopBadge(PillCX,Row1CY,PillW,PillH,bActive?Gold:Cream,Ink,2.5f,3.f,3.f);
+            DrawPopText(KeyStr,PillCX,Row1CY,true,18.f,Ink,0.f,FLinearColor::Transparent,0.f,0.f,0.5f,0.5f);
+            DrawPopText(TitleStr,TitleX,Row1CY,true,23.f,bActive?Gold:Cream,4.0f,Ink,3.f,4.f,1.f,0.5f);
+
+            const FString SubStr=bActive ? TEXT("▶ 0.25배속 발동 중!") : TEXT("누르는 동안 시간 감속");
+            DrawPopText(SubStr,RX,RY+44.f*U,false,16.f,bActive?Gold:Mint,3.2f,Ink,2.f,3.f,1.f,0.5f);
+        }
+
+        // 4. OFF-SCREEN GOAL INDICATOR
         const FVector Door=P->Goal->GetComponentLocation();
         FVector2D XY=FVector2D::ZeroVector;
         const bool bVisible=PlayerOwner && PlayerOwner->ProjectWorldLocationToScreen(Door,XY,true);
