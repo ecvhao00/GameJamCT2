@@ -215,10 +215,8 @@ bool ACourier::HandleMenus(uint16 Press)
             {
                 Screen=EScreen::Departure;
                 DepartureStart=GetWorld()->GetRealTimeSeconds();
-                DepartureCue=0;
                 Blocked=Held;
                 UpdateMenuInputMode();
-                Sound(TEXT("UI_ButtonPop"),.7f,1.15f);
                 return true;
             }
             StartScreenChange(TitleChoice==0 ? EScreen::Playing : EScreen::Select);

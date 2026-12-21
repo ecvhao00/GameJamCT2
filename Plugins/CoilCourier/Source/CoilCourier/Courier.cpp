@@ -194,11 +194,9 @@ void ACourier::UpdateAudio(float Dt,double Now,double RealNow)
     const float RealDt=FMath::Clamp(float(GetWorld()->GetTime().GetDeltaRealTimeSeconds()),0.001f,0.1f);
 
     // 1. Smooth BGM pitch (slow-mo dip) & volume ducking (splash / failure / result)
-    const bool Intro=Screen==EScreen::Departure;
-    const float TargetPitch=bSlow ? 0.62f : Intro && DepartureAge()>1.5 && DepartureAge()<3.3 ? .76f : 1.f;
+    const float TargetPitch=bSlow ? 0.62f : 1.f;
     float TargetVol=0.28f;
-    if(Intro) TargetVol=DepartureAge()<3.4 ? .10f : .21f;
-    else if(Finished() && Score.Base==0) TargetVol=0.09f;
+    if(Finished() && Score.Base==0) TargetVol=0.09f;
     else if(Finished() && Score.Base>0 && CurrentBgmName!=TEXT("BGM_Result")) TargetVol=0.11f;
     else if(CurrentBgmName==TEXT("BGM_Result")) TargetVol=0.25f;
     else if(bSlow) TargetVol=0.20f;
@@ -293,7 +291,6 @@ void ACourier::ResetRun()
     SetSlowMotion(false);
     if(ChargeComp && ChargeComp->IsPlaying()) ChargeComp->Stop();
     LastBodyVel=FVector::ZeroVector;
-    SlowSecondsLeft=CourierTuning::SlowBudgetSeconds;
     LastLean=Flips=0;
     LeanHeld=FlipDegrees=StartedAt=0.;
     bTrackingJump=false;
@@ -569,14 +566,7 @@ void ACourier::Tick(float Dt)
         bTimeEligible=bClockEnabled;
         Deadline=bClockEnabled?Now+FrozenTime:0.;
     }
-    // Post-physics: the previous Shift state governed the frame that just elapsed.
-    // Charge that interval even on release, but never charge the initial press.
-    if(bSlow)
-    {
-        SlowSecondsLeft-=GetWorld()->GetTime().GetDeltaRealTimeSeconds();
-        if(SlowSecondsLeft<UE_SMALL_NUMBER) SlowSecondsLeft=0.;
-    }
-    SetSlowMotion((Down&SlowMotion)!=0 && SlowSecondsLeft>0.);
+    SetSlowMotion((Down&SlowMotion)!=0);
     if(!OldContact && Touch && Now-ReleasedAt>.25) Sound(TEXT("Latch"));
     if(!bBlown) TrackFlip();
     Resolve(Now,Dt,Down,Press,Release);

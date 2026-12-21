@@ -361,39 +361,7 @@ void ACourierHUD::DrawMenu(const ACourier* P)
     const float Age=Reveal?P->DepartureAge():0.f;
     const float Exit=FMath::SmoothStep(.85f,1.54f,Age);
     const float Aperture=FMath::SmoothStep(1.05f,1.86f,Age);
-    if(Aperture>=1)
-    {
-        // A short hand-inked burst accents the full-body reveal. Keep the face and feet clear.
-        const float Beat=(Age-3.28f)/.58f;
-        if(Beat>0 && Beat<1)
-        {
-            TArray<FCanvasUVTri> Rays;
-            const float Life=FMath::Min(1.f,Beat*10.f)*(1.f-Beat*Beat);
-            const FVector2D Center(Canvas->SizeX*.5,Canvas->SizeY*.5);
-            for(int N=0;N<48;N++)
-            {
-                const float A=N*UE_PI/24.f+.024f*FMath::Sin(N*5.1f);
-                const FVector2D Radial(FMath::Cos(A)*Canvas->SizeX,FMath::Sin(A)*Canvas->SizeY);
-                const FVector2D Cross(-FMath::Sin(A),FMath::Cos(A));
-                const FVector2D Root=Center+Radial*.74f;
-                const float Width=(N%3?8.f:23.f)*Frame.Scale*Life;
-                const float Vertical=FMath::Square(FMath::Sin(A));
-                const float Length=(N%3?.30f:.38f)+.032f*FMath::Sin(N*3.5f)-.215f*Vertical*Vertical;
-                for(int Layer=0;Layer<2;Layer++)
-                {
-                    FCanvasUVTri& Tri=Rays.AddDefaulted_GetRef();
-                    const float Half=Width*(Layer?.7f:1.f);
-                    Tri.V0_Pos=Root-Cross*Half;
-                    Tri.V1_Pos=Root+Cross*Half;
-                    Tri.V2_Pos=Root-Radial*(.18f+(Length-(Layer?.035f:0.f))*Life);
-                    Tri.V0_UV=Tri.V1_UV=Tri.V2_UV=FVector2D::ZeroVector;
-                    Tri.V0_Color=Tri.V1_Color=Tri.V2_Color=Layer ? (N%3?Cream:Gold) : Ink;
-                }
-            }
-            Canvas->K2_DrawTriangle(nullptr,MoveTemp(Rays));
-        }
-        return;
-    }
+    if(Aperture>=1.f) return;
     const bool IsTitle=P->Screen==ACourier::EScreen::Title || Reveal;
     if(Reveal)
     {
@@ -506,9 +474,9 @@ void ACourierHUD::DrawMenu(const ACourier* P)
                 {TEXT("SPACE"), TEXT("점프 충전 & 발사"),
                  TEXT("바닥에 닿은 상태에서 약 0.6초 꾹 누르면 최대 충전! 놓으면 발사!"),
                  TEXT("한쪽만 닿아 있으면 발사 속력이 70%로 줄고 회전이 섞입니다."), Gold, false},
-                {TEXT("SHIFT"), TEXT("슬로우 모션 (0.25배속)"),
-                 TEXT("왼쪽 Shift를 누르는 동안 물리·시간이 0.25배속으로 느려집니다."),
-                 TEXT("한 판에 실제 시간 총 6초까지 나눠 사용 · 재시작 시 복구!"), Coral, true}
+                {TEXT("SHIFT"), TEXT("슬로우 모션 · 0.25배속"),
+                 TEXT("출발 후 왼쪽 Shift를 누르면 시간이 느려집니다."),
+                 TEXT("누른 채로 착지 각도를 맞추고, 놓으면 원래 속도로 돌아와요."), Coral, true}
             };
             for(int32 I=0; I<4; ++I)
             {
@@ -526,10 +494,10 @@ void ACourierHUD::DrawMenu(const ACourier* P)
             D.Text(TEXT("편의 단축키"),730,152,28,280,Gold,true,0,3);
 
             const TPair<const TCHAR*,const TCHAR*> Utils[4]={
-                {TEXT("TAB"),   TEXT("누르는 동안 전체 코스 지도 미리보기 (출발 전 시간 정지)")},
-                {TEXT("R"),     TEXT("현재 코스 즉시 재시작 (타이머 · 슬로우 · 아이템 초기화)")},
-                {TEXT("ENTER"), TEXT("배달 성공 후 다음 스테이지 이동 (Space: 결과 연출 스킵)")},
-                {TEXT("ESC"),   TEXT("스테이지 선택으로 이동 (최초 배달 출발 후 해금)")}
+                {TEXT("TAB"),   TEXT("누르는 동안 전체 코스 지도 보기")},
+                {TEXT("R"),     TEXT("현재 코스 다시 시작")},
+                {TEXT("ENTER"), TEXT("성공 후 다음 코스 이동 · Space로 연출 건너뛰기")},
+                {TEXT("ESC"),   TEXT("메뉴로 돌아가기")}
             };
             for(int32 I=0; I<4; ++I)
             {
@@ -545,7 +513,7 @@ void ACourierHUD::DrawMenu(const ACourier* P)
             const TPair<const TCHAR*,const TCHAR*> Steps[3]={
                 {TEXT("STEP 1"), TEXT("Space를 꾹 눌러 점프 100% 충전 (약 0.6초)")},
                 {TEXT("STEP 2"), TEXT("W로 앞으로 약 27~30° 기울이기 (과하면 S로 살짝 보정)")},
-                {TEXT("STEP 3"), TEXT("Space를 놓아 발사! 공중에서 Shift로 착지 각도 조준")}
+                {TEXT("STEP 3"), TEXT("Space를 놓아 발사! 왼쪽 Shift를 누른 채 W/S로 자세 잡기")}
             };
             for(int32 I=0; I<3; ++I)
             {
@@ -646,10 +614,10 @@ void ACourierHUD::DrawMenu(const ACourier* P)
                  TEXT("코스 아래 추락이나 종료 조건 전까지는 끝까지 배달 기회가 남아요."), Gold, Gold, true},
                 {TEXT("03"), TEXT("출발 전엔 시계가 흐르지 않아요!"),
                  TEXT("첫 키 입력 전까지 10초 정지! Tab 지도로 미리 동선을 살펴보세요."), Mint, Mint, true},
-                {TEXT("04"), TEXT("슬로우 모션은 점수 감점 없음!"),
-                 TEXT("Shift 0.25배속을 써도 시간 보너스와 3성 조건이 그대로 유지됩니다."), Color(0x65caff), Color(0x65caff), true},
+                {TEXT("04"), TEXT("슬로우 모션은 감점 없이!"),
+                 TEXT("왼쪽 Shift를 누른 채 착지해도 시간 보너스와 별점 기준은 같아요."), Color(0x65caff), Color(0x65caff), true},
                 {TEXT("05"), TEXT("공중제비 +250점 노리기"),
-                 TEXT("완충 후 약 16°로 높게 뛰며 W를 꾹! 착지 직전 Shift로 각도 정리!"), Gold, Gold, true}
+                 TEXT("완충 후 약 16°로 높게 뛰며 W를 꾹! 한 바퀴를 돌면 키를 놓으세요."), Gold, Gold, true}
             };
             for(int32 I=0; I<5; ++I)
             {

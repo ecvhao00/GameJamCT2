@@ -118,7 +118,7 @@ void ACourierHUD::UpdateRandomTip(const ACourier* P,double RealNow)
         TEXT("폭발하면 몸통만 날아갑니다! 넘어져도 끝까지 버텨보세요!"),
         TEXT("한 발만 접지된 상태에서는 발사 속력이 70%로 줄고 회전력이 섞입니다."),
         TEXT("W/S 기울이기 · A/D 회전 · Space 충전 후 놓기"),
-        TEXT("왼쪽 Shift로 한 판에 6초간 0.25배속 슬로우 모션을 쓸 수 있어요!"),
+        TEXT("왼쪽 Shift를 누르는 동안 0.25배속! W/S로 착지 각도를 맞춰 보세요."),
         TEXT("Tab을 누르고 있으면 출발 전에도 전체 코스 지도를 살펴볼 수 있어요!"),
         TEXT("공중의 비눗방울 회중시계에 몸통이 닿으면 제한시간 +2초!"),
         TEXT("도착 시 속력이 6 m/s 이상이면 고속 돌파 보너스 +200점!")
@@ -221,7 +221,6 @@ void ACourierHUD::DrawHUD()
     const FLinearColor Mint        = SRGB(0x00,0xF5,0xB8);
     const FLinearColor Gold        = SRGB(0xFF,0xD2,0x1A);
     const FLinearColor Ink         = SRGB(0x11,0x19,0x33);
-    const FLinearColor InkDim      = SRGB(0x11,0x19,0x33,0x96);
     const FLinearColor Cream       = SRGB(0xFF,0xFD,0xF5);
 
     auto MakeFont=[&](bool bDisplay,float PxSize) -> FSlateFontInfo
@@ -936,45 +935,7 @@ void ACourierHUD::DrawHUD()
             }
         }
 
-        // 3. TOP-RIGHT: Subtle borderless SHIFT Slow-Mo 6-pip bar
-        if(!P->bBlown || P->bSlow)
-        {
-            const double Left=P->SlowSecondsLeft;
-            const bool bEmpty=Left<=0.0;
-            const FLinearColor GaugeCol=bEmpty || Left<=1.0 ? Scarlet : P->bSlow ? Gold : Mint;
-            const FString LabelA=TEXT("SHIFT 슬로우 ");
-            const FString LabelB=bEmpty ? TEXT("소진")
-                : P->bSlow ? FString::Printf(TEXT("×%.2f"),CourierTuning::SlowFactor)
-                           : FString::Printf(TEXT("%.1fs"),FMath::CeilToDouble(Left*10.)/10.);
-
-            const float RX=W-28.f*U, RY=22.f*U;
-            FScopedCanvasXform Xf(Canvas,MakeRotateAround(RX-90.f*U,RY+22.f*U,2.f));
-
-            const FSlateFontInfo Info=MakeFont(false,18.f);
-            const FVector2D SzB=MeasureText(LabelB,Info);
-            DrawPopText(LabelB, RX,         RY, false, 18.f, GaugeCol, 3.2f, Ink, 2.f, 3.f, 1.f, 0.f);
-            DrawPopText(LabelA, RX-SzB.X,   RY, false, 18.f, Cream,    3.2f, Ink, 2.f, 3.f, 1.f, 0.f);
-
-            constexpr int32 PipCount=6;
-            const float PipW=26.f*U, PipH=12.f*U, Gap=6.f*U;
-            const float TotalPipW=PipCount*PipW+(PipCount-1)*Gap;
-            const float StartX=RX-TotalPipW;
-            const float PipY=RY+28.f*U;
-            const double Capacity=CourierTuning::SlowBudgetSeconds;
-            for(int32 I=0; I<PipCount; ++I)
-            {
-                const float PX=StartX+I*(PipW+Gap);
-                const double SegLow=(Capacity*I)/PipCount;
-                const double SegHigh=(Capacity*(I+1))/PipCount;
-                const float SegFill=FMath::Clamp((float)((Left-SegLow)/(SegHigh-SegLow)),0.f,1.f);
-                DrawRect(Ink, PX-2.f*U+2.f*U, PipY-2.f*U+3.f*U, PipW+4.f*U, PipH+4.f*U);
-                DrawRect(Ink, PX-2.f*U,       PipY-2.f*U,       PipW+4.f*U, PipH+4.f*U);
-                DrawRect(InkDim, PX, PipY, PipW, PipH);
-                if(SegFill>0.01f) DrawRect(GaugeCol, PX, PipY, PipW*SegFill, PipH);
-            }
-        }
-
-        // 4. OFF-SCREEN GOAL INDICATOR
+        // 3. OFF-SCREEN GOAL INDICATOR
         const FVector Door=P->Goal->GetComponentLocation();
         FVector2D XY=FVector2D::ZeroVector;
         const bool bVisible=PlayerOwner && PlayerOwner->ProjectWorldLocationToScreen(Door,XY,true);
@@ -987,7 +948,7 @@ void ACourierHUD::DrawHUD()
             DrawPopText(bRight?TEXT("현관 ▶▶"):TEXT("◀◀ 현관"),EX,EY,true,30.f,Mint,4.5f,Ink,4.f,5.f,bRight?1.f:0.f,0.5f);
         }
 
-        // 5. BOTTOM-CENTER: Timed Random Tip rotation (preserved helpful tips + external SpringDrop_Tips.txt!)
+        // 4. Random tips
         if(!P->bBlown)
         {
             UpdateRandomTip(P,RealNow);

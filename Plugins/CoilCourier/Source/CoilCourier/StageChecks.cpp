@@ -300,7 +300,7 @@ int32 ACourier::RunStageChecks(float Dt)
                     && Art.Bubble->GetRelativeScale3D().Equals(FVector(1,-1,1))
                     && Art.Watch->GetRelativeLocation().Equals(Art.Bubble->GetRelativeLocation());
             }
-            Expect(Visible && !bStarted && Remaining()==10. && SlowSecondsLeft==6.,TEXT("R restores clock / rings / slow"));
+            Expect(Visible && !bStarted && Remaining()==10. && !bSlow,TEXT("R restores clock, rings and normal speed"));
             Held=ForwardLean;
         }
         if(F==4+2*Rings.Num()) Pose(Data.Door);

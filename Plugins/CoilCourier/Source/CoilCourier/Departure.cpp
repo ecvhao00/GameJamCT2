@@ -13,22 +13,7 @@ void ACourier::UpdateDeparture()
 {
     PendingStage=INDEX_NONE;
     Blocked=Held;
-    const double Age=DepartureAge();
-    struct FCue { double Time; const TCHAR* Clip; float Gain,Pitch; };
-    static const FCue Cues[]={
-        {.16,TEXT("UI_IllustSwoosh"),.6f,1.18f},
-        {.46,TEXT("UI_RowDone"),.45f,1.12f},
-        {1.28,TEXT("UI_WipeOut"),.34f,.76f},
-        {2.30,TEXT("Beep"),.45f,.96f},
-        {3.28,TEXT("UI_TotalSlam"),.7f,.83f},
-        {4.07,TEXT("UI_ToneSlide"),.38f,.82f}
-    };
-    while(DepartureCue<UE_ARRAY_COUNT(Cues) && Age>=Cues[DepartureCue].Time)
-    {
-        const FCue& Cue=Cues[DepartureCue++];
-        if(Age-Cue.Time<.25) Sound(Cue.Clip,Cue.Gain,Cue.Pitch);
-    }
-    if(Age<5.65) return;
+    if(DepartureAge()<5.65) return;
     // A quit during the reveal should not consume the first launch.
     Records->bSawDeparture=true;
     SaveRecords();

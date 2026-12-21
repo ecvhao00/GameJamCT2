@@ -178,7 +178,6 @@ private:
     FString RecordSlot;
     bool bPreviewAll=false;
     double DepartureStart=0.;
-    int32 DepartureCue=0;
     double DepartureAge() const;
     void UpdateDeparture();
     void DepartureCamera(FMinimalViewInfo& View) const;
@@ -217,7 +216,6 @@ private:
     void SetSlowMotion(bool bEnable);
     bool bSlow=false, bTimeEligible=true;
     float NormalDilation=1.f;
-    double SlowSecondsLeft=0.;
     double StartedAt=0.;
     void ToggleTimer(double Now);
     void Button(int32 Flag, bool bPressed);
