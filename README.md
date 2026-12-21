@@ -12,7 +12,7 @@
 
 ## 조작과 첫 점프 연습
 
-발 고정과 마우스 입력을 제거하고 **저중력(`-490 cm/s²`) 동적 Chaos 물리**로 전환했습니다. 기울이다 키를 놓아도 관성이 남아 계속 기울어지므로, 반대 방향 입력으로 균형을 잡으면서 발사 타이밍을 노리는 방식입니다.
+스프링 발은 바닥에 고정되지 않습니다. 현재 중력은 **−540 cm/s²**, 양발 발사 속도 증가량은 **290~670 cm/s**, 발의 반발계수는 **0.04**입니다. 기울이다 키를 놓아도 관성이 남아 계속 기울어지므로, 반대 방향 입력으로 균형을 잡으면서 발사 타이밍을 노리는 방식입니다.
 
 1. **F6**을 누르면 시간제한을 끌 수 있습니다. 화면 위에 **시간 무제한**이 표시됩니다.
 2. **WASD** 또는 **Space**를 처음 누르면 시뮬레이션이 시작되면서 자판기가 아주 살짝 앞으로 밀립니다. 기울기를 그대로 두면 서서히 넘어집니다.
@@ -47,12 +47,12 @@
 | 항목 | 조건 | 점수 |
 | --- | --- | ---: |
 | 기본 배달 | 일반 / 폭발 | 1,000 / 700 |
-| 공중제비 | 한 번의 점프 중 앞이나 뒤로 360°를 완성할 때마다 | +250 |
+| 공중제비 | 한 번의 점프 중 앞이나 뒤로 300°가 누적될 때마다 | +250 |
 | 남은 시간 | 8초 이상 / 6초 이상 / 3초 이상 | +300 / +200 / +100 |
 | 소요 시간 | 4초 이하 / 8초 이하 / 14초 이하 | +200 / +100 / +50 |
 | 도착 속력 | 본체가 현관에 들어올 때 6 m/s 이상 | +200 |
 
-- 회전 도중 방향을 바꾸면 돌던 각도가 되감깁니다. 좌우 회전이나 다음 점프로 넘어간 미완성 각도는 점수가 되지 않습니다.
+- 발사 순간의 자세에서 시작해 지면에 닿기 전까지 **300°면 1회, 같은 방향으로 600°면 2회**입니다. 예를 들어 30° 기울여 뛰고 앞쪽으로 330° 돌아 똑바로 서면 1회가 인정됩니다. 회전 도중 방향을 바꾸면 미완성 각도만 되감깁니다. 좌우 회전이나 다음 점프로 넘어간 미완성 각도는 점수가 되지 않습니다.
 - 남은 시간에는 시간 아이템의 +2초가 포함됩니다. 소요 시간은 첫 조작부터 도착까지의 게임 시간입니다. 폭발 배달은 남은 시간이 0초입니다.
 - 주행 중 한 번이라도 F6 무제한 모드를 사용하면 그 판에서 시간 보너스 두 항목은 0점입니다. **Shift**는 시간 보너스를 유지합니다.
 - 정면 코스 검증 예시에서 [일반 배달](Docs/Normal.png)은 1,500점, [누워서 폭발 배달](Docs/Burst.png)은 750점, [공중제비를 하고 빠르게 도착한 배달](Docs/Trick.png)은 1,950점이었습니다.
@@ -61,7 +61,8 @@
 
 ## 수치 조절과 검증
 
-- 중력가속도는 [`Config/DefaultEngine.ini`](Config/DefaultEngine.ini)(`DefaultGravityZ=-490.000000`), 점프·회전·마찰 등 주요 조작 수치는 [`Plugins/CoilCourier/Source/CoilCourier/CourierTuning.h`](Plugins/CoilCourier/Source/CoilCourier/CourierTuning.h)에 모여 있습니다. 값을 바꾼 뒤 에디터를 닫고 `Play.cmd`를 실행하면 바로 반영됩니다.
+- 중력가속도는 [`Config/DefaultEngine.ini`](Config/DefaultEngine.ini)(`DefaultGravityZ=-540.000000`), 점프·회전·마찰 등 주요 조작 수치는 [`Plugins/CoilCourier/Source/CoilCourier/CourierTuning.h`](Plugins/CoilCourier/Source/CoilCourier/CourierTuning.h)에 모여 있습니다. 값을 바꾼 뒤 에디터를 닫고 `Play.cmd`를 실행하면 바로 반영됩니다.
+- 점프 속력은 `MinLaunch`와 `FullLaunch`, 발 반발계수는 `SoleRestitution`, 공중제비 인정 각도는 `DegreesPerFlip`입니다.
 - 첫 밀림은 `StartPush`, 지상 기울기는 `PitchRate`, 좌우 회전은 `TurnRate`, 짧은 공중 조절과 연속 회전은 `AirRotation`과 `FlipRate`, 슬로우 배수는 `SlowFactor`입니다. 같은 파일의 `FlipPoints`, `RemainingBonus`, `DurationBonus`, `FastArrival`, `FastPoints`로 보너스 조건과 점수를 바꿉니다.
 - [최신 검증 기록과 남은 에디터 확인 항목](Docs/Verification.md) · `Check.cmd`로 30/60/120 Hz 재검사
 - 구현은 [CoilCourier C++ 플러그인](Plugins/CoilCourier/Source/CoilCourier)에 들어 있습니다. 고정 없는 지상/공중 조작은 `Steering.cpp`, 발사와 스프링·물리 설정은 `Courier.cpp`, 시간과 판정은 `Delivery.cpp`, 코스와 메시 배치는 `Street.cpp`, 화면은 `CourierHUD.cpp`에 있습니다.
