@@ -148,6 +148,17 @@ void ACourier::MakeCourse()
     Goal->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     Goal->SetCollisionResponseToAllChannels(ECR_Overlap);
     Goal->SetGenerateOverlapEvents(false);
+    Pickup=Node<UBoxComponent>(Course,Root,{355,0,413});
+    Pickup->SetBoxExtent({35,47,56});
+    Pickup->SetCollisionObjectType(ECC_WorldDynamic);
+    Pickup->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Pickup->SetCollisionResponseToAllChannels(ECR_Overlap);
+    Pickup->SetGenerateOverlapEvents(false);
+    Shape(Pickup,{0,0,0},{78,78,14},Gold,{90,0,0},TEXT("Cylinder"));
+    Shape(Pickup,{-9,0,0},{64,64,7},Ink,{90,0,0},TEXT("Cylinder"));
+    Shape(Pickup,{-14,0,0},{5,42,10},Mint);
+    Shape(Pickup,{-14,0,0},{5,10,42},Mint);
+    Shape(Pickup,{0,0,41},{14,26,12},Gold);
     Shape(Root,{700,0,1},{200,300,1},Teal);
     for(int S:{-1,1})
     {
@@ -156,7 +167,7 @@ void ACourier::MakeCourse()
         Shape(Root,{796,S*145.,118},{13,13,236},Mint);
     }
     Shape(Root,{796,0,236},{14,304,12},Mint);
-    Solid(Root,{987,0,216},{330,665,432});
+    Solid(Root,{1019,0,216},{266,665,432});
     Shape(Root,{987,0,216},{330,665,432},0xFFCD86);
     Shape(Root,{820,0,120},{16,160,240},Cream);
     Shape(Root,{810,0,110},{15,136,220},Teal);
@@ -201,4 +212,42 @@ void ACourier::MakeCourse()
         for(int K=0;K<5;++K)
             Ball(Root,R.RotateVector({5200.,2100.*K-4200.,890.+K%2*650}),{1310,1540,410},Cream)->SetCastShadow(false);
     }
+}
+
+void ACourier::Scatter()
+{
+    using namespace Street;
+    for(int I=0;I<2;++I)
+    {
+        auto* Part=GetWorld()->SpawnActor<AActor>();
+        auto* Base=Node<UBoxComponent>(Part,nullptr,PadWorld(I));
+        Base->SetBoxExtent({16,16,24});
+        Base->SetCollisionProfileName(TEXT("PhysicsActor"));
+        Base->SetCollisionResponseToChannel(ECC_PhysicsBody,ECR_Ignore);
+        Base->SetCollisionResponseToChannel(ECC_Visibility,ECR_Ignore);
+        Base->SetGenerateOverlapEvents(false);
+        Base->SetWorldRotation(GetActorQuat());
+        Helix(Node(Part,Base,{0,0,-17}));
+        Ball(Base,{0,0,-17},{39,39,17},Ink);
+        Base->SetSimulatePhysics(true);
+        Base->SetPhysicsLinearVelocity(Body->GetPhysicsLinearVelocity()+FVector(-145,I?260:-260,340));
+        Base->SetPhysicsAngularVelocityInDegrees({420,310,120});
+        Debris.Add(Part);
+    }
+    Flare=GetWorld()->SpawnActor<AActor>();
+    auto* Boom=Node(Flare,nullptr,GetActorLocation());
+    Ball(Boom,{0,0,0},{215,215,215},Gold);
+    for(int I=0;I<12;++I)
+    {
+        FVector Ray=FRotator((I%4)*25.-30.,I*137.,0).Vector();
+        Shape(Boom,Ray*131,{111,21,24},I%2?Red:Gold,Ray.Rotation(),TEXT("Cube"),3.f);
+    }
+}
+
+void ACourier::AnimateBurst(double Now)
+{
+    if(!IsValid(Flare)) return;
+    const double Age=Now-BurstAt;
+    if(Age>.32) { Flare->Destroy(); Flare=nullptr; }
+    else Flare->SetActorScale3D(FVector(.24+Age*4));
 }

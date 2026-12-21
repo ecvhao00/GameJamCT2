@@ -5,6 +5,9 @@
 #include "Engine/World.h"
 #include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
+#if WITH_EDITOR
+#include "AssetCompilingManager.h"
+#endif
 
 // Fixed delta, one process per rate. No hooks run in shipping builds.
 void ACourier::DriveChecks(float Dt)
@@ -16,6 +19,9 @@ void ACourier::DriveChecks(float Dt)
     ++F;
     if(Photo)
     {
+#if WITH_EDITOR
+        if(F==30) FAssetCompilingManager::Get().FinishAllCompilation();
+#endif
         if(F==110) FScreenshotRequest::RequestScreenshot(false);
         if(F>130) FPlatformMisc::RequestExit(false);
         return;
@@ -30,6 +36,16 @@ void ACourier::DriveChecks(float Dt)
     };
     auto Next=[&](){ ++Step; F=-1; Held=Retry; };
     if(F==0){ Held=0; return; }
+    const double Now=GetWorld()->GetTimeSeconds();
+    auto Pose=[&](FVector Pos,FRotator Ang)
+    {
+        Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
+        Body->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+        Body->SetWorldLocationAndRotation(Pos,Ang,false,nullptr,ETeleportType::TeleportPhysics);
+        Previous=Pos;
+    };
+    static double HighestY=0;
+    static bool Reversed=false;
     switch(Step)
     {
         case 0:
@@ -87,6 +103,161 @@ void ACourier::DriveChecks(float Dt)
         case 7:
             Held=T<.75?LeftPad|Spring:0;
             if(T>.9) { Expect(LaunchCount==1 && GetActorLocation().Z>178,TEXT("simultaneous release")); Next(); }
+            break;
+        case 8:
+            Held=BothPads|Spring;
+            if(F==3)
+            {
+                Expect(FMath::IsNearlyEqual(Deadline-Now+2*Dt,10.,.001),TEXT("ten second clock"));
+                Pickup->SetWorldLocation(GetActorLocation());
+                Deadline=Now;
+            }
+            if(F==4) Expect(!bBlown && bConsumed && FMath::IsNearlyEqual(Deadline-Now+Dt,2.,.001),
+                TEXT("pickup wins tie"));
+            if(F==8)
+            {
+                Expect(FMath::IsNearlyEqual(Deadline-Now+5*Dt,2.,.001),TEXT("pickup once"));
+                Held|=Retry;
+            }
+            if(F>=9)
+            {
+                Expect(!bStarted && !bCharging && Charge==0 && !bConsumed && Deadline==0 && Pickup->GetVisibleFlag() && Pickup->GetChildComponent(0)->IsVisible(),
+                    TEXT("reset charge with buttons still down"));
+                Pickup->SetRelativeLocation({355,0,413});
+                Next();
+            }
+            break;
+        case 9:
+            Held=BothPads|Spring;
+            if(F==Hz*10+1) Held=BothPads;
+            if(F==Hz*10+2)
+            {
+                Expect(bBlown && Debris.Num()==2 && !LaunchCount && !Anchors && !bCharging &&
+                    Body->GetPhysicsLinearVelocity().Z>1000 && Body->GetPhysicsLinearVelocity().Z<1110,
+                    TEXT("natural 10 s + space = one burst"));
+                Held=Retry|BothPads;
+            }
+            if(F>=Hz*10+3)
+            {
+                Expect(!bStarted && !bBlown && !Deadline && Debris.IsEmpty() && !Flare && Touch==3,
+                    TEXT("reset after burst"));
+                Next();
+            }
+            break;
+        case 10:
+            Held=BothPads;
+            if(F==3)
+            {
+                Goal->SetWorldLocation(GetActorLocation());
+                Deadline=Now;
+            }
+            if(F==7)
+            {
+                Expect(Score==1000 && Awards==1 && !bBlown,TEXT("goal beats deadline, single award"));
+                Goal->SetRelativeLocation({700,0,119});
+                Next();
+            }
+            break;
+        case 11:
+            Held=BothPads;
+            if(F==3) Deadline=Now;
+            if(F==4 && Debris.Num()==2)
+            {
+                Debris[0]->SetActorLocation(Goal->GetComponentLocation(),false,nullptr,ETeleportType::TeleportPhysics);
+                Pickup->SetWorldLocation(GetActorLocation());
+            }
+            if(F==7)
+            {
+                Expect(!Score && !bConsumed && bBlown && Debris.Num()==2 &&
+                    FVector::Dist(Debris[0]->GetActorLocation(),Goal->GetComponentLocation())<95,TEXT("debris ignored, bonus disabled"));
+                Pickup->SetRelativeLocation({355,0,413});
+                Pose({700,0,150},{0,0,0});
+            }
+            if(F==11) { Expect(Score==700 && Awards==1,TEXT("burst delivery")); Next(); }
+            break;
+        case 12:
+            Held=BothPads;
+            if(F==3) { Pin(0); Pose({300,105,62},{-90,15,0}); Deadline=Now; }
+            if(bBlown && !Finished())
+            {
+                HighestY=FMath::Max(HighestY,GetActorLocation().Y);
+                if(Body->GetPhysicsLinearVelocity().Y < -10 && HighestY>140) Reversed=true;
+            }
+            if(T>1.65)
+            {
+                UE_LOG(LogTemp,Display,TEXT("COIL REBOUND maxY=%.2f reversed=%d"),HighestY,int(Reversed));
+                Expect(Reversed && Score==700 && Awards==1,TEXT("side wall rebound then goal"));
+                Next();
+            }
+            break;
+        case 13: case 14:
+            // Same 30 degree release. Run 13 measures unobstructed range at launch height.
+            // Run 14 keeps the goal enabled and checks the actual cabinet sweep instead.
+            Held=BothPads|Spring;
+            if(F==2 && Step==13) Goal->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(F==Hz)
+            {
+                const FRotator Angle(-30,0,0);
+                const FVector Start=FVector(0,0,Radius)+Angle.RotateVector({0,0,125});
+                Pose(Start,Angle);
+                Expect(Charge==1 && Anchors==3,TEXT("30 degrees, fully charged"));
+                Held=0;
+            }
+            if(F>Hz) Held=0;
+            if(Step==13 && F>Hz+3 && GetActorLocation().Z<=Radius+125*FMath::Cos(UE_DOUBLE_PI/6)+1.0)
+            {
+                const double Range=GetActorLocation().X-62.5;
+                UE_LOG(LogTemp,Display,TEXT("COIL RANGE hz=%d x=%.2f cm"),Hz,Range);
+                Expect(FMath::Abs(Range-715.8)<25 && bConsumed && LaunchCount==1,TEXT("flight and airborne pickup"));
+                Goal->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+                Next();
+            }
+            else if(T>3.6)
+            {
+                Expect(Step==14 && Score==1000 && Awards==1 && LaunchCount==1,TEXT("30 degree delivery"));
+                Goal->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+                Next();
+            }
+            break;
+        case 15: case 16:
+            Held=BothPads;
+            if(F==3 && Step==16) Deadline=Now;
+            if(F==5) { Pin(0); Pose({3000,0,-250},{0,0,0}); }
+            if(F==9) { Expect(Finished() && !Score && bBlown==(Step==16),TEXT("fall")); Next(); }
+            break;
+        case 17: case 18:
+            Held=BothPads;
+            if(F==3) Deadline=Now;
+            if(F==5)
+            {
+                if(Step==17) Pose({0,0,82},{0,0,0});
+                else Pose({0,0,20000},{0,0,0});
+            }
+            if(T>(Step==17?1.6:5.4))
+            {
+                UE_LOG(LogTemp,Display,TEXT("COIL STOP rest=%.3f time=%.3f speed=%.3f"),Rest,Now-BurstAt,Body->GetPhysicsLinearVelocity().Size());
+                Expect(Finished() && !Score && (Step==17?Rest>=.75:Rest==0),TEXT("rest / flight timeout"));
+                Next();
+            }
+            break;
+        case 19:
+            Held=BothPads|Spring;
+            if(T>0.2) Held|=ForwardLean;
+            if(LaunchCount || Tilt()>19) Held=BothPads;
+            if(T>4.5)
+            {
+                Expect(Score==1000 && LaunchCount==1,TEXT("normal from controls"));
+                Next();
+            }
+            break;
+        case 20:
+            Held=BothPads;
+            if(T>9.18) Held|=ForwardLean;
+            if(T>13.8)
+            {
+                Expect(Score==700 && !LaunchCount,TEXT("burst from controls"));
+                Next();
+            }
             break;
         default:
             UE_LOG(LogTemp,Display,TEXT("COIL END hz=%d failures=%d"),Hz,Bad);

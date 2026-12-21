@@ -106,6 +106,16 @@ void ACourier::Sound(FName Name)
 void ACourier::ResetRun()
 {
     Pin(0);
+    for(auto& Part:Debris) if(IsValid(Part)) Part->Destroy();
+    Debris.Reset();
+    if(IsValid(Flare)) Flare->Destroy();
+    Flare=nullptr;
+    bBlown=bConsumed=false;
+    Failure.Reset();
+    Deadline=BurstAt=Rest=BonusUntil=0;
+    Score=Awards=0;
+    LastBeep=4;
+    Pickup->SetVisibility(true,true);
     if(Body->IsSimulatingPhysics())
     {
         Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
@@ -230,7 +240,9 @@ void ACourier::Tick(float Dt)
         ResetRun();
         return;
     }
-    UpdatePads();
+    AnimateBurst(Now);
+    if(Finished()) return;
+    if(!bBlown) UpdatePads();
     if(!bStarted)
     {
         if(!(Press&Touch&BothPads)) return;
@@ -238,8 +250,9 @@ void ACourier::Tick(float Dt)
         for(auto& Foot:Feet)
             if(!Foot->IsWelded()) Foot->WeldTo(Body);
         bStarted=true;
+        Deadline=Now+10.;
     }
-    Move(Dt,Now,Down,Press,Release);
+    Resolve(Now,Dt,Down,Press,Release);
     Look();
     Previous=GetActorLocation();
 }
@@ -263,8 +276,8 @@ void ACourier::Look()
 void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)
 {
     const FVector Focus=GetActorLocation();
-    const FRotator Orbit(0,CameraYaw-13,0);
-    View.Location=Focus-Orbit.Vector()*555+FVector(0,0,201);
-    View.Rotation=(Focus+FVector(0,0,40)+Orbit.Vector()*125-View.Location).Rotation();
+    const FRotator Orbit(0,CameraYaw-21,0);
+    View.Location=Focus-Orbit.Vector()*615+FVector(0,0,246);
+    View.Rotation=(Focus+FVector(0,0,6)+Orbit.Vector()*85-View.Location).Rotation();
     View.FOV=74;
 }

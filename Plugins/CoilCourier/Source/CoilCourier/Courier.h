@@ -81,6 +81,20 @@ private:
     void Pin(uint8 Mask);
     void Fire();
     void Move(float Dt, double Now, uint16 Down, uint16 Press, uint16 Release);
+    UPROPERTY() TObjectPtr<UBoxComponent> Pickup;
+    UPROPERTY() TArray<TObjectPtr<AActor>> Debris;
+    UPROPERTY() TObjectPtr<AActor> Flare;
+    double Deadline=0, BurstAt=0, Rest=0, BonusUntil=0;
+    bool bBlown=false, bConsumed=false;
+    int32 Score=0, LastBeep=4, Awards=0;
+    FString Failure;
+    bool Finished() const { return Score!=0 || !Failure.IsEmpty(); }
+    double Remaining() const;
+    void Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Release);
+    void Finish(int32 Points,const TCHAR* Reason);
+    void Detonate(double Now);
+    void Scatter();
+    void AnimateBurst(double Now);
     void MakeMachine();
     void MakeCourse();
     void Sound(FName Name);

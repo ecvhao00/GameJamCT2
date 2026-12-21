@@ -1,6 +1,7 @@
 #include "Courier.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "Components/BoxComponent.h"
 
 void ACourierHUD::DrawHUD()
@@ -19,6 +20,24 @@ void ACourierHUD::DrawHUD()
         DrawText(S,C,W/2+X*U-A/2,Y*U-B/2,Font,Scale*U);
     };
     const float Bottom=H/U;
+    const auto Red=FLinearColor(1.f,.16f,.07f);
+    Box(0,18,226,67,Ink);
+    Box(0,18,226,4,P->Remaining()<=3?Red:Gold);
+    const double Clock=FMath::CeilToDouble(P->Remaining()*10.)/10.;
+    Label(FString::Printf(TEXT("%04.1f  s"),Clock),0,51,1.95f,Clock<=3?Red:White);
+    if(GetWorld()->GetTimeSeconds()<P->BonusUntil && !P->Finished())
+        Label(TEXT("+ 2.0 s"),0,107,1.4f,Mint);
+    const FVector Door=P->Goal->GetComponentLocation();
+    FVector2D XY;
+    const bool Visible=PlayerOwner->ProjectWorldLocationToScreen(Door,XY,true);
+    if(!Visible || XY.X<=0 || XY.X>=W || XY.Y<=0 || XY.Y>=H)
+    {
+        const FVector Dir=FRotator(0,P->CameraYaw-21,0).UnrotateVector(Door-P->GetActorLocation());
+        const float Side=Dir.Y>=0 ? 1.f:-1.f;
+        const float X=Side*(W/U/2-85);
+        Box(X,Bottom/2-26,144,52,Ink);
+        Label(Side>0?TEXT("현관  >>"):TEXT("<<  현관"),X,Bottom/2,1.3f,Mint);
+    }
     Box(-463,25,308,54,Ink);
     Box(-614,25,6,54,Mint);
     Label(P->bSide?TEXT("02   /   오른쪽 30°"):TEXT("01   /   정면 7 m"),-463,52,1.2f,White);
@@ -28,7 +47,7 @@ void ACourierHUD::DrawHUD()
     for(int I=0;I<2;++I)
     {
         const int Bit=1<<I;
-        const TCHAR* T=(P->Anchors&Bit)?TEXT("고정"):(P->Touch&Bit)?TEXT("닿음"):TEXT("공중");
+        const TCHAR* T=P->bBlown?TEXT("분리"):(P->Anchors&Bit)?TEXT("고정"):(P->Touch&Bit)?TEXT("닿음"):TEXT("공중");
         Label(FString::Printf(TEXT("%s   %s"),I?TEXT("우클릭"):TEXT("좌클릭"),T),I?244:-244,
             Bottom-58,1.12f,(P->Anchors&Bit)?Mint:White);
     }
@@ -37,9 +56,23 @@ void ACourierHUD::DrawHUD()
     if(P->Charge>0) Box(126*(P->Charge-1),Bottom-51,252*P->Charge,10,Gold);
     if(!P->bStarted)
     {
-        Box(0,Bottom-186,668,80,Ink);
-        Label(TEXT("양쪽 클릭으로 발 고정"),0,Bottom-161,1.31f,Mint);
-        Label(TEXT("한 발  A/D 회전    ·    W/S 기울이기    ·    Space 충전 후 놓기"),0,Bottom-128,.93f,White);
+        Box(0,Bottom-165,668,63,Ink);
+        Label(TEXT("양쪽 클릭으로 발 고정"),0,Bottom-146,1.21f,Mint);
+        Label(TEXT("한 발  A/D 회전    ·    W/S 기울이기    ·    Space 충전 후 놓기"),0,Bottom-117,.93f,White);
+    }
+    if(P->Finished())
+    {
+        Box(0,Bottom*.5f-74,572,148,Ink);
+        Box(0,Bottom*.5f-74,572,5,P->Score?Mint:Red);
+        const FString Result=P->Score?FString::Printf(TEXT("%s   +%s"),P->Score==700?TEXT("폭발 배달"):TEXT("일반 배달"),
+            P->Score==700?TEXT("700"):TEXT("1,000")):FString(TEXT("배달 실패  /  "))+P->Failure;
+        Label(Result,0,Bottom*.5f-16,1.7f,P->Score?Mint:Red);
+        Label(TEXT("R 키로 다시 도전"),0,Bottom*.5f+36,1.f,White);
+    }
+    else if(P->bBlown)
+    {
+        Box(0,Bottom-162,460,48,Ink);
+        Label(TEXT("폭발!   본체가 도착하면 700점"),0,Bottom-138,1.14f,Gold);
     }
     Label(TEXT("R   재시작"),-529,Bottom-55,1,White);
     if(!P->bStarted) Label(TEXT("T   코스 전환"),520,Bottom-55,1,White);
