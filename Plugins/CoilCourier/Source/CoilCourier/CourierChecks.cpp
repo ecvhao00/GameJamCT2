@@ -16,14 +16,24 @@ void ACourier::DriveChecks(float Dt)
     static const bool Photo=FParse::Param(FCommandLine::Get(),TEXT("CoilPhoto"));
     if(!Check && !Photo) return;
     static int Step=0,F=0,Bad=0;
+    static double Mark=0;
     ++F;
     if(Photo)
     {
 #if WITH_EDITOR
         if(F==30) FAssetCompilingManager::Get().FinishAllCompilation();
 #endif
-        if(F==110) FScreenshotRequest::RequestScreenshot(false);
-        if(F>130) FPlatformMisc::RequestExit(false);
+        if(F==110 || F==224 || F==330 || F==1020 || F==1120) FScreenshotRequest::RequestScreenshot(false);
+        if(F>140 && F<350)
+        {
+            Held=BothPads|Spring;
+            if(F>152) Held|=ForwardLean;
+            if(LaunchCount || Tilt()>19) Held=BothPads;
+        }
+        if(F==350) Held=Retry;
+        if(F==351) Held=0;
+        if(F>360) Held=BothPads|(F>911?ForwardLean:0);
+        if(F>1140) FPlatformMisc::RequestExit(false);
         return;
     }
     const int Hz=FMath::RoundToInt(1.f/Dt);
@@ -256,6 +266,81 @@ void ACourier::DriveChecks(float Dt)
             if(T>13.8)
             {
                 Expect(Score==700 && !LaunchCount,TEXT("burst from controls"));
+                Next();
+            }
+            break;
+        case 21:
+            if(F==1) Held=ChangeRoute;
+            else if(F==2)
+            {
+                const FVector Door=Goal->GetComponentLocation();
+                Expect(bSide && FMath::Abs(Door.Size2D()-700)<.01 &&
+                    FMath::Abs(Door.Rotation().Yaw-30)<.01,TEXT("right porch"));
+                Held=0;
+            }
+            else
+            {
+                if(T<.35) Held=LeftPad|TurnRight|Spring;
+                else Held=BothPads|Spring;
+                if(T>.45 && Tilt()>19) Held=BothPads;
+                if(LaunchCount) Held=BothPads;
+                if(T>4.)
+                {
+                    Expect(LaunchCount==1 && Score==1000,TEXT("turn to right porch and deliver"));
+                    Next();
+                }
+            }
+            break;
+        case 22:
+            Held=BothPads|Spring|ForwardLean;
+            if(F>=8 && F<13) Held|=Retry;
+            if(F==16)
+            {
+                Expect(bSide && !bStarted && !bCharging && !Anchors && Remaining()==10 &&
+                    GetActorLocation().Equals({0,0,138},.01),TEXT("held keys blocked and route retained"));
+                Held=0;
+            }
+            if(F==19) { Expect(bStarted && Anchors==3 && bCharging,TEXT("release and press re-arms")); Next(); }
+            break;
+        case 23:
+            if(F==1) Held=ChangeRoute;
+            else if(F<3) Held=0;
+            else Held=BothPads|(T<.8?Spring:0);
+            if(F==Hz)
+            {
+                Expect(LaunchCount==1 && !Anchors && !Touch && !bSide,TEXT("airborne before fuse"));
+                Mark=Body->GetPhysicsLinearVelocity().Z;
+                Deadline=Now;
+            }
+            if(F==Hz+1)
+            {
+                const double Added=Body->GetPhysicsLinearVelocity().Z-Mark+980.*Dt;
+                Expect(bBlown && FMath::Abs(Added-1100)<2,TEXT("airborne additive impulse"));
+                Next();
+            }
+            break;
+        case 24:
+            Held=BothPads|Spring|ForwardLean|BackLean|TurnRight|TurnLeft;
+            if(T>.84) Held=LeftPad|Spring;
+            if(T>1.)
+            {
+                Expect(FMath::Abs(Tilt())<1 && Anchors==LeftPad && Charge==1 && !LaunchCount,
+                    TEXT("opposed axes and retained charge"));
+                Next();
+            }
+            break;
+        case 25:
+            Held=BothPads;
+            if(F==3)
+            {
+                // Sweep past both narrow volumes within one resolution step.
+                Pin(0);
+                Pose({910,0,165},{0,0,0});
+                Previous={300,0,165};
+            }
+            if(F==5)
+            {
+                Expect(Score==1000 && Awards==1,TEXT("high speed cabinet sweep"));
                 Next();
             }
             break;

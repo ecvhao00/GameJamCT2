@@ -194,6 +194,19 @@ void ACourier::MakeCourse()
     Shape(Root,{493,238,57},{438,26,114},0xBF6249);
     Shape(Root,{493,238,109},{440,29,10},Cream);
     for(int I=0;I<4;++I) Shape(Root,{305.+125*I,238,57},{11,29,112},0x904338);
+    // A striped canopy, chimney and gate posts frame the destination.
+    Shape(Root,{1020,222,522},{72,69,182},0x99443D);
+    Shape(Root,{1020,222,610},{87,85,19},Cream);
+    for(int I=-5;I<=5;++I)
+        Shape(Root,{794,I*21.,342},{97,21,13},I%2?Red:Cream,{14,0,0});
+    for(int S:{-1,1})
+    {
+        Shape(Root,{710,294.*S,49},{102,55,96},0x44A460);
+        Ball(Root,{710,294.*S,98},{118,74,71},0x7BD643);
+        Shape(Root,{575,275.*S,89},{10,10,178},Navy);
+        Shape(Root,{575,275.*S,179},{31,31,36},Cream,{},TEXT("Cube"),1.6f);
+        Shape(Root,{575,275.*S,202},{43,43,9},Ink);
+    }
     for(int S:{-1,1})
         for(int I=0;I<8;++I)
         {
@@ -201,7 +214,15 @@ void ACourier::MakeCourse()
             Shape(Root,{X,Y,112},{33,33,224},0x81583F,{},TEXT("Cylinder"));
             Ball(Root,{X,Y,240},{218,218,250.0+(I%2)*110},I%2?0x27AB79:0x82D84D);
             Ball(Root,{X-41,Y-36,329},{121,121,124},0x95D84B);
-            Shape(Root,{X,1150.*S,223},{365,415,449.0+I%3*100},I%2?0xE7AA89:0x8FC0C2);
+            const double Top=449.+I%3*100;
+            Shape(Root,{X,1150.*S,Top*.5},{365,415,Top},I%2?0xE7AA89:0x8FC0C2);
+            Shape(Root,{X,1150.*S,Top},{391,438,22},Cream);
+            for(int K:{-1,1})
+            {
+                Shape(Root,{X+K*85.,937.*S,Top-116},{102,14,126},Navy);
+                Shape(Root,{X+K*85.,929.*S,Top-116},{87,8,110},K==1?Glass:Cream);
+                Shape(Root,{X+K*85.,925.*S,Top-116},{7,9,112},Navy);
+            }
         }
     // Sky panels are distant and non-colliding.
     for(int J=0;J<4;++J)

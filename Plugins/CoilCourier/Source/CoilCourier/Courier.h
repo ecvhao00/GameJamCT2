@@ -41,13 +41,14 @@ class COILCOURIER_API ACourier : public APawn
 public:
     ACourier();
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Tick(float Dt) override;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
     virtual void CalcCamera(float Dt, FMinimalViewInfo& View) override;
 
 private:
     friend class ACourierHUD;
-    #if !UE_BUILD_SHIPPING
+#if !UE_BUILD_SHIPPING
     void DriveChecks(float Dt);
 #endif
     UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Body;

@@ -73,6 +73,16 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
     System->AddMappingContext(Controls,10);
 }
 
+void ACourier::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if(auto* PC=Cast<APlayerController>(GetController()))
+    {
+        if(auto* System=ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+            if(Controls) System->RemoveMappingContext(Controls);
+    }
+    Super::EndPlay(Reason);
+}
+
 void ACourier::Button(int32 Flag, bool bPressed)
 {
     if(bPressed) Held|=Flag;
@@ -236,7 +246,11 @@ void ACourier::Tick(float Dt)
     Last=Down;
     if((Press&Retry) || (!bStarted && (Press&ChangeRoute)))
     {
-        if(!(Press&Retry)) { bSide=!bSide; MakeCourse(); }
+        if(!(Press&Retry))
+        {
+            bSide=!bSide;
+            MakeCourse();
+        }
         ResetRun();
         return;
     }
@@ -277,7 +291,8 @@ void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)
 {
     const FVector Focus=GetActorLocation();
     const FRotator Orbit(0,CameraYaw-21,0);
-    View.Location=Focus-Orbit.Vector()*615+FVector(0,0,246);
+    const double Rise=FMath::Clamp(Focus.Z-StartHeight,0.,600.);
+    View.Location=Focus-Orbit.Vector()*615+FVector(0,0,246+Rise*.65);
     View.Rotation=(Focus+FVector(0,0,6)+Orbit.Vector()*85-View.Location).Rotation();
     View.FOV=74;
 }
