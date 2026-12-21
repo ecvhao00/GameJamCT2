@@ -14,7 +14,7 @@ void ACourierHUD::DrawHUD()
     if(Overview) return;
 #endif
     ACourier* P=Cast<ACourier>(GetOwningPawn());
-    if(!P || !P->Goal || !Canvas) return;
+    if(!P || !P->Goal || !Canvas || P->bHideHUD) return;
     float W=Canvas->SizeX,H=Canvas->SizeY,U=FMath::Min(W/1280,H/720);
     const FLinearColor Ink(.009f,.018f,.049f,.94f),Mint(.08f,1,.66f),Gold(1,.63f,.06f),White(.97f,.98f,1);
     auto Box=[&](float X,float Y,float B,float D,FLinearColor C)

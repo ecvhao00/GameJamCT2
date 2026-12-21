@@ -34,7 +34,7 @@ enum ECourierButton : uint16
 {
     ForwardLean=1, BackLean=2, TurnLeft=4, TurnRight=8,
     Spring=16, Retry=32, ChangeRoute=64, ToggleClock=128, ChangeVista=256, SlowMotion=512,
-    Advance=1024, Practice=2048, ViewMap=4096
+    Advance=1024, Practice=2048, ViewMap=4096, ToggleHUD=8192
 };
 
 USTRUCT()
@@ -120,7 +120,7 @@ private:
     double ReleasedAt=-1, Stroke=0;
     bool bClockEnabled=true;
     double FrozenTime=10;
-    bool bCharging=false, bStarted=false, bSide=false;
+    bool bCharging=false, bStarted=false, bSide=false, bHideHUD=false;
     // Stage 0 is the original flat practice course.
     int32 Stage=1, PendingStage=INDEX_NONE, Vista=0;
     double TakeoffZ=0.;
