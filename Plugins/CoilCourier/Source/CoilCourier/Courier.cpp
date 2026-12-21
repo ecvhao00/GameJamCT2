@@ -72,7 +72,7 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
     PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
     Controls=NewObject<UInputMappingContext>(this);
     const FKey Keys[]={EKeys::W,EKeys::S,
-        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6,EKeys::V};
+        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6,EKeys::V,EKeys::LeftShift};
     for(int32 I=0;I<UE_ARRAY_COUNT(Keys);++I)
     {
         auto* Action=NewObject<UInputAction>(Controls);
@@ -87,6 +87,7 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
 
 void ACourier::EndPlay(const EEndPlayReason::Type Reason)
 {
+    SetSlowMotion(false);
     if(auto* PC=Cast<APlayerController>(GetController()))
     {
         if(auto* System=ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
@@ -133,8 +134,22 @@ void ACourier::Sound(FName Name)
     if(auto* S=Sounds.FindRef(Name).Get()) UGameplayStatics::PlaySound2D(this,S,0.65f);
 }
 
+void ACourier::SetSlowMotion(bool bEnable)
+{
+    if(bSlow==bEnable) return;
+    if(bEnable) NormalDilation=UGameplayStatics::GetGlobalTimeDilation(this);
+    UGameplayStatics::SetGlobalTimeDilation(this,
+        bEnable ? NormalDilation*CourierTuning::SlowFactor : NormalDilation);
+    bSlow=bEnable;
+}
+
 void ACourier::ResetRun()
 {
+    SetSlowMotion(false);
+    LastLean=Flips=0;
+    LeanHeld=FlipDegrees=StartedAt=0.;
+    bTrackingJump=false;
+    bTimeEligible=true;
     bTakingOff=false;
     FrozenTime=10.;
     ReleasedAt=-1;
@@ -146,7 +161,8 @@ void ACourier::ResetRun()
     bBlown=bConsumed=false;
     Failure.Reset();
     Deadline=BurstAt=Rest=BonusUntil=0;
-    Score=Awards=0;
+    Score={};
+    Awards=0;
     LastBeep=4;
     Pickup->SetVisibility(true,true);
     if(Body->IsSimulatingPhysics())
@@ -204,7 +220,9 @@ void ACourier::Fire()
     const FVector DV=GetActorUpVector()*Speed*(Pair?1.:CourierTuning::SingleFootScale);
     if(Pair) Body->AddImpulse(DV,NAME_None,true);
     else Body->AddImpulseAtLocation(DV*Body->GetMass(),Source);
-    bTakingOff=true;
+    bTakingOff=bTrackingJump=true;
+    LastFlightRotation=GetActorQuat();
+    FlipDegrees=0.;
     Charge=0;
     bCharging=false;
     ++LaunchCount;
@@ -259,16 +277,21 @@ void ACourier::Tick(float Dt)
     }
     AnimateBurst(Now);
     if(Finished()) return;
+    SetSlowMotion((Down&SlowMotion)!=0);
     const uint8 OldContact=Touch;
     if(!bBlown) UpdatePads();
     if(!bStarted)
     {
         if(!(Press&(ForwardLean|BackLean|TurnLeft|TurnRight|Spring))) return;
         StartPhysics();
+        Body->AddImpulse(GetActorForwardVector()*CourierTuning::StartPush,NAME_None,true);
         bStarted=true;
+        StartedAt=Now;
+        bTimeEligible=bClockEnabled;
         Deadline=bClockEnabled?Now+FrozenTime:0.;
     }
     if(!OldContact && Touch && Now-ReleasedAt>.25) Sound(TEXT("Latch"));
+    if(!bBlown) TrackFlip();
     Resolve(Now,Dt,Down,Press,Release);
     Look();
     Previous=CabinetCenter();
@@ -320,7 +343,7 @@ void ACourier::Look()
             CollarLEDMat->SetScalarParameterValue(TEXT("Glow"),On?((bStarted && Rem<=3.0)?4.0f:2.2f):0.18f);
         }
     }
-    if(Touch && GetActorUpVector().Z>.25) CameraYaw=GetActorRotation().Yaw;
+    if(!bBlown && (Touch || Airborne())) CameraYaw=HeadingYaw();
 }
 
 void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)

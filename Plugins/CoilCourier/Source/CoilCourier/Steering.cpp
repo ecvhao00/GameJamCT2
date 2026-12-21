@@ -22,7 +22,7 @@ void ACourier::SteerGround(float Dt,int Lean,int Turn)
     // Control rotation only. Ground friction and impacts determine the path.
     // A leaning cabinet continues to tip after release, so a short opposite
     // input buys more time to aim. There is no saved position or target pose.
-    const FRotator Heading(0,GetActorRotation().Yaw,0);
+    const FRotator Heading(0,HeadingYaw(),0);
     const FVector Current=Heading.UnrotateVector(Body->GetPhysicsAngularVelocityInDegrees());
     const double Angle=Tilt();
     const double Drift=FMath::Clamp(Angle*.32,-18.,18.);
@@ -51,27 +51,54 @@ bool ACourier::Airborne() const
     return MinZ>1.;
 }
 
-void ACourier::SteerAir(float Dt,int Lean,int Side)
+double ACourier::HeadingYaw() const
 {
-    // Planar trims never supply vertical speed. Countersteering can level a
-    // tilted cabinet. Releasing keys only damps rotation, not the current angle.
-    const FRotator Frame(0,CameraYaw,0);
-    const FVector Direction=Frame.RotateVector(FVector(Lean,Side,0).GetSafeNormal());
+    // Local right stays horizontal during a somersault, unlike forward at +/-90 degrees.
+    const FVector Right=GetActorRightVector();
+    return Right.SizeSquared2D()>.01 ? FMath::RadiansToDegrees(FMath::Atan2(-Right.X,Right.Y)) : CameraYaw;
+}
+
+void ACourier::SteerAir(float Dt,int Lean,int Turn)
+{
+    const FRotator Frame(0,HeadingYaw(),0);
+    const FVector Direction=Frame.RotateVector(FVector(Lean,Turn,0).GetSafeNormal());
     if(!Direction.IsNearlyZero())
         Body->AddImpulse(Direction*(CourierTuning::AirAcceleration*Dt),NAME_None,true);
 
-    const FVector Current=Frame.UnrotateVector(Body->GetPhysicsAngularVelocityInDegrees());
-    const FVector Target=FVector(-Side,Lean,0.)*CourierTuning::AirRotation;
+    // Short presses trim the attitude. Holding W/S accelerates into a somersault.
+    if(Lean!=LastLean) LeanHeld=0.;
+    LastLean=Lean;
+    if(Lean) LeanHeld+=Dt;
+    const double Ramp=FMath::SmoothStep(.22,.55,LeanHeld);
+    const double Pitch=Lean*FMath::Lerp(CourierTuning::AirRotation,CourierTuning::FlipRate,Ramp);
+    // Cancel parasitic bank when blending pitch and yaw together.
+    const double Bank=-GetActorRightVector().Z*320.;
+    const FVector Target=Frame.RotateVector({Bank,Pitch,Turn*CourierTuning::TurnRate});
     const double Blend=1.-FMath::Exp(-10.*Dt);
-    FVector Rates=FMath::Lerp(Current,Target,Blend);
-    Rates=Rates.GetClampedToMaxSize(175.);
-    // Limit only outward rotation. Holding a direction can continue to trim
-    // the flight path without flipping the cabinet. Opposite input stays live.
-    const FVector Up=Frame.UnrotateVector(GetActorUpVector());
-    const FVector Outward=FVector::CrossProduct(FVector::UpVector,Up).GetSafeNormal();
-    const double Angle=FMath::RadiansToDegrees(FMath::Acos(Up.Z));
-    const double Available=FMath::Max(0.,(55.-Angle)*6.);
-    const double Excess=FVector::DotProduct(Rates,Outward)-Available;
-    if(Excess>0.) Rates-=Outward*Excess;
-    Body->SetPhysicsAngularVelocityInDegrees(Frame.RotateVector(Rates));
+    Body->SetPhysicsAngularVelocityInDegrees(
+        FMath::Lerp(Body->GetPhysicsAngularVelocityInDegrees(),Target,Blend));
+}
+
+void ACourier::TrackFlip()
+{
+    if(!Airborne())
+    {
+        LastLean=0;
+        LeanHeld=0.;
+        if(!bTakingOff) bTrackingJump=false;
+        return;
+    }
+    if(!bTrackingJump) return;
+    // Signed twist about local right, sampled after physics. Yaw turns and
+    // oscillations don't add up to a flip, even across the +/-180 degree seam.
+    const FQuat Rotation=GetActorQuat();
+    const FQuat Delta=LastFlightRotation.Inverse()*Rotation;
+    LastFlightRotation=Rotation;
+    FlipDegrees+=FRotator::NormalizeAxis(FMath::RadiansToDegrees(2.*FMath::Atan2(Delta.Y,Delta.W)));
+    if(FMath::Abs(FlipDegrees)>=360.)
+    {
+        FlipDegrees-=FMath::Sign(FlipDegrees)*360.;
+        ++Flips;
+        Sound(TEXT("Chime"));
+    }
 }

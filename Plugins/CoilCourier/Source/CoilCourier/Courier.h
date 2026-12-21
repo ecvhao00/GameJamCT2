@@ -32,7 +32,14 @@ public:
 enum ECourierButton : uint16
 {
     ForwardLean=1, BackLean=2, TurnLeft=4, TurnRight=8,
-    Spring=16, Retry=32, ChangeRoute=64, ToggleClock=128, ChangeVista=256
+    Spring=16, Retry=32, ChangeRoute=64, ToggleClock=128, ChangeVista=256, SlowMotion=512
+};
+
+struct FCourierScore
+{
+    int32 Base=0, Stunts=0, TimeLeft=0, Duration=0, Speed=0;
+    double SecondsLeft=0., Elapsed=0., ArrivalSpeed=0.;
+    int32 Total() const { return Base+Stunts+TimeLeft+Duration+Speed; }
 };
 
 UCLASS()
@@ -103,7 +110,17 @@ private:
     bool Airborne() const;
     void StartPhysics();
     void SteerGround(float Dt,int Lean,int Turn);
-    void SteerAir(float Dt,int Lean,int Side);
+    void SteerAir(float Dt,int Lean,int Turn);
+    double HeadingYaw() const;
+    int32 LastLean=0, Flips=0;
+    double LeanHeld=0., FlipDegrees=0.;
+    FQuat LastFlightRotation=FQuat::Identity;
+    bool bTrackingJump=false;
+    void TrackFlip();
+    void SetSlowMotion(bool bEnable);
+    bool bSlow=false, bTimeEligible=true;
+    float NormalDilation=1.f;
+    double StartedAt=0.;
     void ToggleTimer(double Now);
     void Button(int32 Flag, bool bPressed);
     void ResetRun();
@@ -115,9 +132,10 @@ private:
     UPROPERTY() TObjectPtr<AActor> Flare;
     double Deadline=0, BurstAt=0, Rest=0, BonusUntil=0;
     bool bBlown=false, bConsumed=false;
-    int32 Score=0, LastBeep=4, Awards=0;
+    FCourierScore Score;
+    int32 LastBeep=4, Awards=0;
     FString Failure;
-    bool Finished() const { return Score!=0 || !Failure.IsEmpty(); }
+    bool Finished() const { return Score.Base!=0 || !Failure.IsEmpty(); }
     double Remaining() const;
     void Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Release);
     void Finish(int32 Points,const TCHAR* Reason);

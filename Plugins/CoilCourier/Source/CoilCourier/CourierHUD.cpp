@@ -1,4 +1,5 @@
 #include "Courier.h"
+#include "CourierTuning.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -29,6 +30,24 @@ void ACourierHUD::DrawHUD()
         Box(0,18,226,4,!Timed?Mint:Clock<=3?Red:Gold);
         if(Timed) Label(FString::Printf(TEXT("%04.1f  s"),Clock),0,51,1.95f,Clock<=3?Red:White);
         else Label(TEXT("시간 무제한"),0,51,1.4f,Mint);
+        const double Speed=P->Body->GetPhysicsLinearVelocity().Size();
+        Box(480,82,270,40,Ink);
+        Label(FString::Printf(TEXT("속력  %.2f  /  %.0f m/s"),Speed*.01,CourierTuning::FastArrival*.01),
+            480,102,1.f,Speed>=CourierTuning::FastArrival?Gold:White);
+        Box(480,125,270,38,Ink);
+        Label(P->bSlow ? FString::Printf(TEXT("슬로우 모션   ×%.2f"),CourierTuning::SlowFactor)
+            : TEXT("왼쪽 Shift   슬로우 모션"),480,144,1.f,P->bSlow?Gold:White);
+        if(P->Flips || P->Airborne())
+        {
+            Box(480,166,270,46,Ink);
+            Label(FString::Printf(TEXT("공중제비   %d회   +%d"),P->Flips,P->Flips*CourierTuning::FlipPoints),
+                480,186,1.05f,Mint);
+            if(P->bTrackingJump && !P->bBlown)
+            {
+                const float Fill=270.f*FMath::Abs(P->FlipDegrees)/360.;
+                Box(345+Fill/2,207,Fill,5,Gold);
+            }
+        }
         if(!P->bBlown)
         {
             Box(-463,82,308,40,Ink);
@@ -64,17 +83,36 @@ void ACourierHUD::DrawHUD()
     if(P->bSide && !P->Finished())
     {
         const double Yaw=FRotator::NormalizeAxis(P->CameraYaw);
-        Box(480,82,270,40,Ink);
-        Label(FString::Printf(TEXT("방향  %.1f°  /  30°"),Yaw),480,102,1.f,
+        const float Y=P->Flips || P->Airborne() ? 215.f : 166.f;
+        Box(480,Y,270,40,Ink);
+        Label(FString::Printf(TEXT("방향  %.1f°  /  30°"),Yaw),480,Y+20,1.f,
             FMath::Abs(Yaw-30)<6?Mint:White);
     }
     if(P->Finished())
     {
-        Box(0,20,558,93,Ink);
-        Box(0,20,558,6,P->Score?Mint:Red);
-        const FString Result=P->Score?FString::Printf(TEXT("%s   +%s"),P->Score==700?TEXT("폭발 배달"):TEXT("일반 배달"),
-            P->Score==700?TEXT("700"):TEXT("1,000")):FString(TEXT("배달 실패  /  "))+P->Failure;
-        Label(Result,0,68,1.64f,P->Score?Mint:Red);
+        const FCourierScore& S=P->Score;
+        Box(0,20,558,85,Ink);
+        Box(0,20,558,5,S.Base?Mint:Red);
+        if(S.Base)
+        {
+            Label(FString::Printf(TEXT("%s     %d점"),P->bBlown?TEXT("폭발 배달"):TEXT("일반 배달"),S.Total()),
+                0,63,1.75f,Mint);
+            Box(-437,100,360,250,Ink);
+            Box(-437,100,360,4,Gold);
+            Label(TEXT("점수 내역"),-437,126,1.08f,Mint);
+            Box(-437,145,320,1,FLinearColor(.22f,.29f,.37f));
+            auto Row=[&](int I,const FString& Text,int32 Points)
+            {
+                Label(Text,-478,168+39*I,1.04f,White);
+                Label(FString::Printf(TEXT("+%d"),Points),-314,168+39*I,1.1f,Points?Gold:White);
+            };
+            Row(0,TEXT("기본 배달"),S.Base);
+            Row(1,FString::Printf(TEXT("공중제비  %d회"),P->Flips),S.Stunts);
+            Row(2,P->bTimeEligible?FString::Printf(TEXT("남은 시간  %.2f초"),S.SecondsLeft):FString(TEXT("남은 시간  ·  연습")),S.TimeLeft);
+            Row(3,FString::Printf(TEXT("소요 시간  %.2f초"),S.Elapsed),S.Duration);
+            Row(4,FString::Printf(TEXT("도착 속력  %.2f m/s"),S.ArrivalSpeed*.01),S.Speed);
+        }
+        else Label(FString(TEXT("배달 실패  /  "))+P->Failure,0,63,1.6f,Red);
         Box(0,Bottom-96,380,62,Ink);
         Label(TEXT("R 키로 다시 도전"),0,Bottom-65,1.23f,White);
         return;
@@ -100,12 +138,13 @@ void ACourierHUD::DrawHUD()
     if(P->Airborne())
     {
         Box(0,Bottom-151,606,47,Ink);
-        Label(TEXT("공중 조절     W/S 앞뒤    ·    A/D 좌우    ·    발부터 착지"),0,Bottom-128,1.f,Mint);
+        Label(TEXT("W/S 길게   공중제비    ·    A/D 방향 회전    ·    발부터 착지"),0,Bottom-128,1.f,Mint);
     }
     else if(P->bStarted && !P->Finished() && !P->bBlown)
     {
         Box(0,Bottom-151,572,47,Ink);
-        if(!P->Touch) Label(TEXT("본체가 넘어졌어요   ·   R 재시작"),0,Bottom-128,1.05f,Gold);
+        if(!P->Touch) Label(P->bClockEnabled ? TEXT("누워서 폭발 배달을 노려보세요!")
+            : TEXT("F6으로 시간을 켜서 폭발 배달에 도전하세요"),0,Bottom-128,1.05f,Gold);
         else if(P->Touch!=ACourier::BothFeet)
             Label(TEXT("한 발 접지    ·    발사 속력 70%"),0,Bottom-128,1.05f,Gold);
         else Label(TEXT("W/S 기울이기   ·   A/D 회전   ·   Space 놓아 발사"),0,Bottom-128,1.05f,White);
@@ -113,7 +152,7 @@ void ACourierHUD::DrawHUD()
     if(P->bBlown)
     {
         Box(0,Bottom-162,460,48,Ink);
-        Label(TEXT("폭발!   본체가 도착하면 700점"),0,Bottom-138,1.14f,Gold);
+        Label(TEXT("폭발!   본체가 도착하면 기본 700점"),0,Bottom-138,1.14f,Gold);
     }
     Box(-529,Bottom-79,168,47,Ink);
     Label(TEXT("R   재시작"),-529,Bottom-55,1.05f,White);

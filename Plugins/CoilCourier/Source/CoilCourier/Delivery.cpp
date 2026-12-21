@@ -17,6 +17,7 @@ void ACourier::ToggleTimer(double Now)
 {
     if(bClockEnabled)
     {
+        if(bStarted) bTimeEligible=false;
         FrozenTime=Remaining();
         Deadline=0.;
         BonusUntil=0.;
@@ -28,6 +29,7 @@ void ACourier::ToggleTimer(double Now)
 void ACourier::Detonate(double Now)
 {
     bBlown=true;
+    bTrackingJump=false;
     BurstAt=Now;
     Deadline=0;
     bCharging=false;
@@ -60,16 +62,28 @@ void ACourier::Detonate(double Now)
 void ACourier::Finish(int32 Points,const TCHAR* Reason)
 {
     if(Finished()) return;
-    Score=Points;
+    SetSlowMotion(false);
+    if(Points)
+    {
+        // Snapshot the clock and the cabinet's speed before stopping the run.
+        Score.SecondsLeft=Remaining();
+        Score.Elapsed=GetWorld()->GetTimeSeconds()-StartedAt;
+        Score.ArrivalSpeed=Body->GetPhysicsLinearVelocity().Size();
+        Score.Base=Points;
+        Score.Stunts=Flips*CourierTuning::FlipPoints;
+        Score.Speed=Score.ArrivalSpeed>=CourierTuning::FastArrival ? CourierTuning::FastPoints : 0;
+        if(bTimeEligible)
+        {
+            Score.TimeLeft=CourierTuning::RemainingBonus(Score.SecondsLeft);
+            Score.Duration=CourierTuning::DurationBonus(Score.Elapsed);
+        }
+        ++Awards;
+        Sound(bBlown?TEXT("Delivered"):TEXT("Chime"));
+    }
     Failure=Reason;
     Deadline=0;
     Charge=0;
     bCharging=false;
-    if(Score)
-    {
-        ++Awards;
-        Sound(Score==700?TEXT("Delivered"):TEXT("Chime"));
-    }
     if(Body->IsSimulatingPhysics())
     {
         Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
