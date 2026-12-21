@@ -320,8 +320,9 @@ void ACourier::DriveChecks(float Dt)
             if(Step==13 && F>Hz+3 && GetActorLocation().Z<=Radius+(StartHeight-Radius)*FMath::Cos(UE_DOUBLE_PI/6)+1.0)
             {
                 const double Range=GetActorLocation().X-(StartHeight-Radius)*0.5;
-                UE_LOG(LogTemp,Display,TEXT("COIL RANGE hz=%d x=%.2f cm"),Hz,Range);
-                Expect(FMath::Abs(Range-723.9)<25 && bConsumed && LaunchCount==1,TEXT("flight and airborne pickup"));
+                UE_LOG(LogTemp,Display,TEXT("COIL RANGE hz=%d x=%.2f cm flight=%.3f s"),Hz,Range,Now-ReleasedAt);
+                const double Expected=FMath::Square(CourierTuning::FullLaunch)*FMath::Sin(UE_DOUBLE_PI/3)/-GetWorld()->GetGravityZ();
+                Expect(FMath::Abs(Range-Expected)<25 && bConsumed && LaunchCount==1,TEXT("flight and airborne pickup"));
                 Goal->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
                 Next();
             }
@@ -630,7 +631,7 @@ void ACourier::DriveChecks(float Dt)
             if(F==3*Hz+Hz/3)
             {
                 UE_LOG(LogTemp,Display,TEXT("COIL LOOP dir=%d flips=%d remainder=%.3f"),Step,Flips,FlipDegrees);
-                Expect(Flips==1 && Airborne() && FMath::Abs(FlipDegrees)<55.,TEXT("one complete signed somersault"));
+                Expect(Flips==1 && Airborne() && FMath::Abs(FlipDegrees)<55.,TEXT("one signed somersault with landing allowance"));
                 if(!Front) { Next(); break; }
                 Goal->SetWorldLocation(GetActorLocation());
                 Body->SetPhysicsLinearVelocity({600,0,0});
@@ -745,19 +746,19 @@ void ACourier::DriveChecks(float Dt)
             else if(LaunchCount && !Flips) Held=ForwardLean;
             if(F==Hz*5)
             {
-                UE_LOG(LogTemp,Display,TEXT("COIL SCORE trick total=%d flips=%d elapsed=%.3f speed=%.2f"),Score.Total(),Flips,Score.Elapsed,Score.ArrivalSpeed);
+                UE_LOG(LogTemp,Display,TEXT("COIL SCORE trick total=%d flips=%d remaining=%.3f elapsed=%.3f speed=%.2f"),Score.Total(),Flips,Score.SecondsLeft,Score.Elapsed,Score.ArrivalSpeed);
                 Expect(LaunchCount==1 && Flips==1 && Score.Stunts==250 && Score.Total()==1950 &&
                     Awards==1,TEXT("one jump somersault delivery from controls"));
                 Next();
             }
             break;
         case 46:
-            // Extra drop height gives enough time to test two full flips in one flight.
+            // Extra drop height gives enough time to earn two flip bonuses in one flight.
             Held=F<=Hz ? Spring : ForwardLean;
             if(F==Hz+2) Pose({0,0,8000},{0,0,0});
             if(F==Hz*5+Hz/3)
             {
-                Expect(LaunchCount==1 && Airborne() && Flips==2,TEXT("two separate full turns in a single flight"));
+                Expect(LaunchCount==1 && Airborne() && Flips==2,TEXT("two flip bonuses in a single flight"));
                 Pose({3000,0,-250},{0,0,0});
             }
             if(F==Hz*5+Hz/3+2)
@@ -778,6 +779,26 @@ void ACourier::DriveChecks(float Dt)
                 Next();
             }
             break;
+        case 48: case 49:
+        {
+            // Exercise the inclusive threshold without quantizing it to a physics frame.
+            const double Sign=Step==48 ? 1. : -1.;
+            Held=F<=Hz ? Spring : 0;
+            const int Offset=F-Hz;
+            if(Offset==5 || Offset==6 || Offset==7)
+            {
+                if(Offset==6) Expect(Airborne() && bTrackingJump && !Flips,TEXT("299.99 degrees is below threshold"));
+                if(Offset==7) Expect(Flips==1 && FMath::IsNearlyZero(FlipDegrees,.001),TEXT("300 degrees pays exactly once"));
+                FlipDegrees=Sign*(Offset==5 ? 299.99 : Offset==6 ? 300. : 315.);
+                LastFlightRotation=GetActorQuat();
+            }
+            if(Offset==8)
+            {
+                Expect(Flips==2 && FMath::IsNearlyEqual(FlipDegrees,Sign*15.,.001),TEXT("next 300 pays again and preserves excess"));
+                Next();
+            }
+            break;
+        }
         default:
             UE_LOG(LogTemp,Display,TEXT("COIL END hz=%d failures=%d"),Hz,Bad);
             FPlatformMisc::RequestExit(false);

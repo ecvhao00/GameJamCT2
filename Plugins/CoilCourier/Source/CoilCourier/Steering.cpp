@@ -95,9 +95,9 @@ void ACourier::TrackFlip()
     const FQuat Delta=LastFlightRotation.Inverse()*Rotation;
     LastFlightRotation=Rotation;
     FlipDegrees+=FRotator::NormalizeAxis(FMath::RadiansToDegrees(2.*FMath::Atan2(Delta.Y,Delta.W)));
-    if(FMath::Abs(FlipDegrees)>=360.)
+    if(FMath::Abs(FlipDegrees)>=CourierTuning::DegreesPerFlip)
     {
-        FlipDegrees-=FMath::Sign(FlipDegrees)*360.;
+        FlipDegrees-=FMath::Sign(FlipDegrees)*CourierTuning::DegreesPerFlip;
         ++Flips;
         Sound(TEXT("Chime"));
     }

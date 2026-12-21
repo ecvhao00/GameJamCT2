@@ -114,7 +114,7 @@ void ACourier::BeginPlay()
     Rubber->Friction=CourierTuning::SoleFriction;
     Rubber->bOverrideFrictionCombineMode=true;
     Rubber->FrictionCombineMode=EFrictionCombineMode::Min;
-    Rubber->Restitution=0.02f;
+    Rubber->Restitution=CourierTuning::SoleRestitution;
     Rubber->bOverrideRestitutionCombineMode=true;
     Rubber->RestitutionCombineMode=EFrictionCombineMode::Min;
     for(auto* Foot:{Feet[0].Get(),Feet[1].Get()}) Foot->SetPhysMaterialOverride(Rubber);

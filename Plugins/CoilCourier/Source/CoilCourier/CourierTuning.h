@@ -4,8 +4,8 @@
 // Speeds in cm/s, angular rates in degrees/s. Gravity lives in Config/DefaultEngine.ini.
 namespace CourierTuning
 {
-    inline constexpr double MinLaunch = 275.;
-    inline constexpr double FullLaunch = 640.;
+    inline constexpr double MinLaunch = 290.;
+    inline constexpr double FullLaunch = 670.;
     inline constexpr double SingleFootScale = .70;
     inline constexpr double ChargeSeconds = .60;
     inline constexpr double BurstSpeed = 780.;
@@ -17,6 +17,7 @@ namespace CourierTuning
     inline constexpr double StartPush = 1.5; // One forward impulse in cm/s, once per run.
     inline constexpr float SlowFactor = .25f;
 
+    inline constexpr double DegreesPerFlip = 300.;
     inline constexpr int32 FlipPoints = 250;
     inline constexpr double FastArrival = 600.;
     inline constexpr int32 FastPoints = 200;
@@ -29,4 +30,5 @@ namespace CourierTuning
         return Seconds<=4. ? 200 : Seconds<=8. ? 100 : Seconds<=14. ? 50 : 0;
     }
     inline constexpr float SoleFriction = .32f;
+    inline constexpr float SoleRestitution = .04f;
 }

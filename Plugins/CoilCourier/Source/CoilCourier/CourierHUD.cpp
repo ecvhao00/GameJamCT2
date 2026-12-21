@@ -44,7 +44,7 @@ void ACourierHUD::DrawHUD()
                 480,186,1.05f,Mint);
             if(P->bTrackingJump && !P->bBlown)
             {
-                const float Fill=270.f*FMath::Abs(P->FlipDegrees)/360.;
+                const float Fill=270.f*FMath::Abs(P->FlipDegrees)/CourierTuning::DegreesPerFlip;
                 Box(345+Fill/2,207,Fill,5,Gold);
             }
         }
@@ -138,7 +138,7 @@ void ACourierHUD::DrawHUD()
     if(P->Airborne())
     {
         Box(0,Bottom-151,606,47,Ink);
-        Label(TEXT("W/S 길게   공중제비    ·    A/D 방향 회전    ·    발부터 착지"),0,Bottom-128,1.f,Mint);
+        Label(FString::Printf(TEXT("W/S 길게   공중제비 %.0f°    ·    A/D 좌우 회전"),CourierTuning::DegreesPerFlip),0,Bottom-128,1.f,Mint);
     }
     else if(P->bStarted && !P->Finished() && !P->bBlown)
     {
