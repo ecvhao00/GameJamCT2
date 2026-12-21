@@ -8,7 +8,6 @@
 
 class UBoxComponent;
 class USphereComponent;
-class UPhysicsConstraintComponent;
 class UInputMappingContext;
 class USoundBase;
 
@@ -31,7 +30,7 @@ public:
 enum ECourierButton : uint16
 {
     LeftPad=1, RightPad=2, BothPads=3, ForwardLean=4, BackLean=8,
-    TurnLeft=16, TurnRight=32, Spring=64, Retry=128, ChangeRoute=256
+    TurnLeft=16, TurnRight=32, Spring=64, Retry=128, ChangeRoute=256, ToggleClock=512
 };
 
 UCLASS()
@@ -53,7 +52,8 @@ private:
 #endif
     UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Body;
     UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Feet[2];
-    UPROPERTY() TObjectPtr<UPhysicsConstraintComponent> Joint;
+    UPROPERTY() TObjectPtr<USceneComponent> Housing;
+    UPROPERTY() TObjectPtr<USceneComponent> Pistons[2];
     UPROPERTY() TObjectPtr<UInputMappingContext> Controls;
     UPROPERTY() TMap<FName,TObjectPtr<USoundBase>> Sounds;
 
@@ -71,11 +71,21 @@ private:
     FVector PadWorld(int I) const { return GetActorTransform().TransformPosition(Pad(I)); }
     uint16 Held=0, Blocked=0, Last=0;
     uint8 Touch=0, Anchors=0, WaitForAir=0;
-    double Offset=0, Charge=0, ChargeAt=0, CameraYaw=0;
+    double Charge=0, ChargeAt=0, CameraYaw=0;
+    double PivotYaw=0, PivotTilt=0, PivotRoll=0, TurnSpeed=0;
+    double ReleasedAt=-1, Stroke=0;
+    bool bClockEnabled=true;
+    double FrozenTime=10;
     bool bCharging=false, bStarted=false, bSide=false;
     int32 LaunchCount=0;
     FVector Previous=FVector::ZeroVector;
-    FVector SavedPivot[2]{};
+    FVector AnchorPoint=FVector::ZeroVector;
+    FVector CabinetCenter() const { return Housing->GetComponentLocation(); }
+    bool Airborne() const;
+    void FreeBody();
+    void Aim(float Dt,int Lean,int Turn,uint16 Down);
+    void SteerAir(float Dt,int Lean,int Side);
+    void ToggleTimer(double Now);
     void Button(int32 Flag, bool bPressed);
     void ResetRun();
     void UpdatePads();

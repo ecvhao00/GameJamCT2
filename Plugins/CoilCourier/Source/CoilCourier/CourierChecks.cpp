@@ -23,17 +23,22 @@ void ACourier::DriveChecks(float Dt)
 #if WITH_EDITOR
         if(F==30) FAssetCompilingManager::Get().FinishAllCompilation();
 #endif
-        if(F==110 || F==224 || F==330 || F==1020 || F==1120) FScreenshotRequest::RequestScreenshot(false);
+        if(F==110 || F==184 || F==199 || F==245 || F==325 || F==1100 || F==1160)
+            FScreenshotRequest::RequestScreenshot(false);
         if(F>140 && F<350)
         {
             Held=BothPads|Spring;
-            if(F>152) Held|=ForwardLean;
-            if(LaunchCount || Tilt()>19) Held=BothPads;
+            if(F>142 && Tilt()<30.) Held|=ForwardLean;
+            if(F>=193) Held=BothPads;
         }
         if(F==350) Held=Retry;
         if(F==351) Held=0;
-        if(F>360) Held=BothPads|(F>911?ForwardLean:0);
-        if(F>1140) FPlatformMisc::RequestExit(false);
+        if(F>360) Held=BothPads|(F>939 && Tilt()<16.?ForwardLean:0);
+        if(F==1120) Held=Retry;
+        if(F==1121) Held=0;
+        if(F==1122) Held=ToggleClock;
+        if(F>1122) Held=LeftPad|TurnRight;
+        if(F>1170) FPlatformMisc::RequestExit(false);
         return;
     }
     const int Hz=FMath::RoundToInt(1.f/Dt);
@@ -49,8 +54,11 @@ void ACourier::DriveChecks(float Dt)
     const double Now=GetWorld()->GetTimeSeconds();
     auto Pose=[&](FVector Pos,FRotator Ang)
     {
-        Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
-        Body->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+        if(Body->IsSimulatingPhysics())
+        {
+            Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
+            Body->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+        }
         Body->SetWorldLocationAndRotation(Pos,Ang,false,nullptr,ETeleportType::TeleportPhysics);
         Previous=Pos;
     };
@@ -72,7 +80,7 @@ void ACourier::DriveChecks(float Dt)
             }
             if(F==10)
             {
-                Expect(Anchors==3 && Feet[0]->IsWelded() && Feet[1]->IsWelded(),TEXT("Enhanced Input + welds"));
+                Expect(Anchors==3 && !Body->IsSimulatingPhysics(),TEXT("Enhanced Input and stable lock"));
                 Input(EKeys::LeftMouseButton,IE_Released); Input(EKeys::RightMouseButton,IE_Released);
             }
             if(F==14) Next();
@@ -99,7 +107,7 @@ void ACourier::DriveChecks(float Dt)
         case 5:
             Held=BothPads;
             if((F>1 && T<.85) || (T>1.1 && T<2 && F%2)) Held|=Spring;
-            if(F==Hz) Expect(!Anchors && GetActorLocation().Z>200 && LaunchCount==1,TEXT("liftoff"));
+            if(F==Hz) Expect(!Anchors && GetActorLocation().Z>200 && LaunchCount==1 && Feet[0]->IsWelded() && Feet[1]->IsWelded(),TEXT("liftoff + welds"));
             if(T>3.35)
             {
                 Expect(LaunchCount==1 && Anchors==3,TEXT("air spam ignored and landing"));
@@ -253,7 +261,7 @@ void ACourier::DriveChecks(float Dt)
         case 19:
             Held=BothPads|Spring;
             if(T>0.2) Held|=ForwardLean;
-            if(LaunchCount || Tilt()>19) Held=BothPads;
+            if(LaunchCount || Tilt()>=29.9) Held=BothPads;
             if(T>4.5)
             {
                 Expect(Score==1000 && LaunchCount==1,TEXT("normal from controls"));
@@ -262,7 +270,7 @@ void ACourier::DriveChecks(float Dt)
             break;
         case 20:
             Held=BothPads;
-            if(T>9.18) Held|=ForwardLean;
+            if(T>9.65 && Tilt()<16.) Held|=ForwardLean;
             if(T>13.8)
             {
                 Expect(Score==700 && !LaunchCount,TEXT("burst from controls"));
@@ -280,9 +288,9 @@ void ACourier::DriveChecks(float Dt)
             }
             else
             {
-                if(T<.35) Held=LeftPad|TurnRight|Spring;
-                else Held=BothPads|Spring;
-                if(T>.45 && Tilt()>19) Held=BothPads;
+                if(T<.48) Held=LeftPad|TurnRight|Spring;
+                else Held=BothPads|Spring|ForwardLean;
+                if(T>.45 && Tilt()>=29.9) Held=BothPads;
                 if(LaunchCount) Held=BothPads;
                 if(T>4.)
                 {
@@ -343,6 +351,176 @@ void ACourier::DriveChecks(float Dt)
                 Expect(Score==1000 && Awards==1,TEXT("high speed cabinet sweep"));
                 Next();
             }
+            break;
+        case 26:
+        {
+            Held=BothPads|Spring;
+            if(F<=Hz/2) Held|=ForwardLean;
+            if(F==Hz)
+            {
+                Expect(FMath::Abs(Tilt()-24.)<.1 && Charge==1 && !LaunchCount &&
+                    FMath::IsNearlyEqual(Housing->GetRelativeLocation().Z,-26.,.01) &&
+                    FMath::IsNearlyEqual(Coils[0]->GetRelativeScale3D().Z*38.,12.,.01) &&
+                    FMath::Abs(Legs[1]->GetComponentLocation().Z-Radius)<.05,TEXT("held 24 degrees with compressed coils"));
+            }
+            if(F>=Hz && F<Hz*2) Held|=BackLean;
+            if(F==Hz*2)
+            {
+                Expect(FMath::Abs(Tilt()+24.)<.1 && Anchors==3,TEXT("reverse to -24 without unpinning"));
+                Held=BothPads;
+            }
+            if(F>Hz*2) Held=BothPads;
+            if(F==Hz*2+Hz/10)
+                Expect(Coils[0]->GetRelativeScale3D().Z>1.45 && !Touch && LaunchCount==1 &&
+                    Body->GetPhysicsLinearVelocity().X < -340,TEXT("visible extension and backward launch"));
+            if(F==Hz*2+Hz/2)
+            {
+                Expect(Coils[0]->GetRelativeScale3D().Equals(FVector::OneVector,.01) &&
+                    Housing->GetRelativeLocation().IsNearlyZero(),TEXT("spring returns to rest"));
+                Next();
+            }
+            break;
+        }
+        case 27: case 28:
+        {
+            const bool Left=Step==27;
+            const int Index=Left?0:1;
+            Held=(Left?LeftPad:RightPad);
+            if(F<=Hz*3) Held|=(Left?TurnRight:TurnLeft);
+            if(F==2*Hz)
+                Expect(FMath::Abs(Tilt())<.05 && FMath::Abs(GetActorRotation().Roll)<.05 &&
+                    FMath::Abs(GetActorRotation().Yaw)>140 &&
+                    FVector::Dist(PadWorld(Index),FVector(0,Pad(Index).Y,Radius))<.1,
+                    TEXT("stationary support while turning"));
+            if(F==4*Hz)
+            {
+                Expect(FMath::Abs(Tilt())<.05 && TurnSpeed==0 && Touch==3 &&
+                    FVector::Dist(PadWorld(Index),FVector(0,Pad(Index).Y,Radius))<.1,TEXT("coast stops without tipping"));
+                Held=BothPads;
+            }
+            if(F==4*Hz+1) { Expect(Anchors==3,TEXT("relock after long turn")); Next(); }
+            break;
+        }
+        case 29: case 30:
+        {
+            const int Sign=Step==29?1:-1;
+            Held=BothPads|(F<=Hz?Spring:0);
+            if(F>Hz+3 && F<=Hz+3+Hz/5)
+                Held|=Sign>0?(ForwardLean|TurnRight):(BackLean|TurnLeft);
+            if(F==Hz+4+Hz/5)
+            {
+                const FVector V=Body->GetPhysicsLinearVelocity();
+                UE_LOG(LogTemp,Display,TEXT("COIL AIR vx=%.2f vy=%.2f vz=%.2f roll=%.2f"),V.X,V.Y,V.Z,GetActorRotation().Roll);
+                Expect(Airborne() && V.X*Sign>16 && V.Y*Sign>16 &&
+                    Tilt()*Sign>6 && GetActorRotation().Roll*Sign>6 &&
+                    FMath::Abs(V.Z-(900.-980.*(F-Hz-1)*Dt))<4.,TEXT("air trim pitch roll and planar speed, no lift"));
+            }
+            if(F>Hz+3+Hz/5 && F<=Hz+3+2*(Hz/5))
+                Held|=Sign>0?(BackLean|TurnLeft):(ForwardLean|TurnRight);
+            if(F==Hz*2)
+                Expect(Airborne() && FMath::Abs(Tilt())<2. && FMath::Abs(GetActorRotation().Roll)<2.,
+                    TEXT("air countersteer levels cabinet"));
+            if(F==Hz*3+Hz/2)
+            {
+                Expect(LaunchCount==1 && Anchors==3 && !bBlown && FMath::Abs(Tilt())<4.,
+                    TEXT("relocked both pads after air trim"));
+                Next();
+            }
+            break;
+        }
+        case 31:
+            Held=BothPads;
+            if(F==2*Hz)
+            {
+                Mark=Remaining();
+                Held|=ToggleClock;
+            }
+            if(F==3*Hz)
+                Expect(!bClockEnabled && !Deadline && !bBlown && FMath::IsNearlyEqual(Remaining(),Mark,.001),
+                    TEXT("freeze clock in run"));
+            if(F==13*Hz)
+            {
+                Expect(!bClockEnabled && Anchors==3 && FMath::IsNearlyEqual(Remaining(),Mark,.001) &&
+                    !bBlown && Debris.IsEmpty(),TEXT("eleven seconds without a fuse"));
+                Held|=ToggleClock;
+            }
+            if(F==14*Hz)
+                Expect(bClockEnabled && FMath::IsNearlyEqual(Remaining(),Mark-1.,.002),
+                    TEXT("resume old deadline from frozen balance"));
+            if(F==22*Hz)
+            {
+                Expect(bBlown && !Finished() && Debris.Num()==2,TEXT("one resumed explosion"));
+                Next();
+            }
+            break;
+        case 32:
+        {
+            auto Key=[&](EInputEvent Event)
+            {
+                CastChecked<APlayerController>(GetController())->InputKey(FInputKeyEventArgs(
+                    nullptr,FInputDeviceId::CreateFromInternalId(0),EKeys::F6,Event,FPlatformTime::Cycles64()));
+            };
+            if(F==2) Key(IE_Pressed);
+            if(F==6) { Expect(!bClockEnabled && !bStarted,TEXT("F6 through Enhanced Input")); Key(IE_Released); }
+            if(F==9) Held=BothPads;
+            if(F==12) { Expect(!Deadline && !bClockEnabled && bStarted,TEXT("start untimed")); Held=Retry; }
+            if(F==13) Held=0;
+            if(F==14)
+            {
+                Expect(!bStarted && !bClockEnabled && Remaining()==10,TEXT("R retains untimed mode"));
+                Key(IE_Pressed);
+            }
+            if(F==17) Key(IE_Released);
+            if(F==20) { Expect(bClockEnabled && Remaining()==10,TEXT("F6 restored")); Next(); }
+            break;
+        }
+        case 33:
+            Held=BothPads;
+            if(F==3) Deadline=Now;
+            if(F>3) Held=Spring|ForwardLean|TurnRight|ToggleClock;
+            if(F==Hz/2)
+            {
+                Expect(bBlown && !Anchors && !LaunchCount && bClockEnabled &&
+                    Body->GetPhysicsLinearVelocity().Size2D()<.2 && FMath::Abs(Tilt())<.1,TEXT("no controls after blast"));
+                Next();
+            }
+            break;
+        case 34:
+            // Maintain lateral input for the entire flight. A missing angular
+            // limit would roll a full-charge jump almost upside down.
+            Held=BothPads|(F<=Hz?Spring:TurnRight);
+            if(F==Hz*2+Hz/2)
+                Expect(Airborne() && GetActorLocation().Y>100 && GetActorUpVector().Z>.56 &&
+                    GetActorRotation().Roll>48,TEXT("sustained steering without rollover"));
+            if(F==4*Hz)
+            {
+                Expect(LaunchCount==1 && Anchors==BothPads && FMath::Abs(GetActorRotation().Roll)<1 &&
+                    FMath::Abs(GetActorRotation().Yaw)<2.,TEXT("settle second foot without unwanted turn"));
+                Next();
+            }
+            break;
+        case 35:
+            Held=BothPads;
+            if(F==2) { Pin(0); Pose({0,0,34},{-90,0,0}); Held=0; }
+            if(F>2) Held=TurnRight;
+            if(F==Hz)
+            {
+                Expect(!Airborne() && GetActorLocation().Y<1 && !Anchors,TEXT("no air steering while on cabinet side"));
+                Next();
+            }
+            break;
+        case 36:
+            // Full-height drops without a countersteer, three in a single run.
+            Held=BothPads;
+            if(F==1) Held|=ToggleClock;
+            if(F%(3*Hz)<Hz) Held|=Spring;
+            if(F==Hz*9-1)
+            {
+                Expect(!bClockEnabled && LaunchCount==3 && Anchors==3 &&
+                    GetActorLocation().Equals(FVector(0,0,StartHeight),.1),TEXT("three stable launches in untimed mode"));
+                Held|=ToggleClock;
+            }
+            if(F==Hz*9) Next();
             break;
         default:
             UE_LOG(LogTemp,Display,TEXT("COIL END hz=%d failures=%d"),Hz,Bad);

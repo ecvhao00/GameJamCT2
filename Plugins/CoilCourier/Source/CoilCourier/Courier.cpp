@@ -10,7 +10,6 @@
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
-#include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "Sound/SoundBase.h"
 
 ACourierMode::ACourierMode()
@@ -41,13 +40,6 @@ ACourier::ACourier()
         Feet[I]->SetCollisionProfileName(TEXT("PhysicsActor"));
         Feet[I]->SetGenerateOverlapEvents(false);
     }
-    Joint=CreateDefaultSubobject<UPhysicsConstraintComponent>(TEXT("Pivot"));
-    Joint->SetupAttachment(Body);
-    Joint->SetAbsolute(true,true,true);
-    Joint->SetLinearXLimit(LCM_Locked,0);
-    Joint->SetLinearYLimit(LCM_Locked,0);
-    Joint->SetLinearZLimit(LCM_Locked,0);
-    Joint->SetAngularTwistLimit(ACM_Free,0);
 }
 
 void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
@@ -60,7 +52,7 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
     PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
     Controls=NewObject<UInputMappingContext>(this);
     const FKey Keys[]={EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::W,EKeys::S,
-        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T};
+        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6};
     for(int32 I=0;I<UE_ARRAY_COUNT(Keys);++I)
     {
         auto* Action=NewObject<UInputAction>(Controls);
@@ -115,7 +107,10 @@ void ACourier::Sound(FName Name)
 
 void ACourier::ResetRun()
 {
-    Pin(0);
+    Anchors=0;
+    FrozenTime=10.;
+    ReleasedAt=-1;
+    Stroke=PivotYaw=PivotTilt=PivotRoll=TurnSpeed=0;
     for(auto& Part:Debris) if(IsValid(Part)) Part->Destroy();
     Debris.Reset();
     if(IsValid(Flare)) Flare->Destroy();
@@ -130,7 +125,6 @@ void ACourier::ResetRun()
     {
         Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
         Body->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
-        Body->SetCenterOfMass(FVector::ZeroVector);
         Body->SetSimulatePhysics(false);
     }
     Previous=FVector(0,0,StartHeight);
@@ -143,7 +137,7 @@ void ACourier::ResetRun()
     }
     Bomb->SetVisibility(true,true);
     bStarted=bCharging=false;
-    Charge=ChargeAt=Offset=CameraYaw=0;
+    Charge=ChargeAt=CameraYaw=0;
     LaunchCount=WaitForAir=Last=0;
     Blocked=Held;
     UpdatePads();
@@ -166,31 +160,12 @@ void ACourier::UpdatePads()
     }
 }
 
-void ACourier::Pin(uint8 Mask)
-{
-    if(Mask==Anchors) return;
-    if(Anchors) Joint->BreakConstraint();
-    const uint8 NewPads=Mask&~Anchors;
-    Anchors=Mask;
-    if(!Mask) return;
-    // An absolute pivot at the sphere center lets each round sole roll in place.
-    for(int I=0;I<2;++I)
-        if(NewPads&(1<<I)) SavedPivot[I]=PadWorld(I);
-    const bool Pair=Mask==BothPads;
-    const FVector P=Pair ? (SavedPivot[0]+SavedPivot[1])*0.5 : SavedPivot[Mask-1];
-    const FVector Axis=Pair ? SavedPivot[1]-SavedPivot[0] : GetActorRightVector();
-    Joint->SetWorldLocationAndRotation(P,FRotationMatrix::MakeFromX(Axis).ToQuat());
-    Joint->SetAngularSwing1Limit(Pair?ACM_Locked:ACM_Free,0);
-    Joint->SetAngularSwing2Limit(Pair?ACM_Locked:ACM_Free,0);
-    Joint->SetConstrainedComponents(Body,NAME_None,nullptr,NAME_None);
-    Body->WakeAllRigidBodies();
-    if(NewPads) Sound(TEXT("Latch"));
-}
-
 void ACourier::Fire()
 {
     const bool Pair=Anchors==BothPads;
-    const FVector Source=Pair?Body->GetCenterOfMass():SavedPivot[Anchors-1];
+    const FVector Source=AnchorPoint;
+    ReleasedAt=GetWorld()->GetTimeSeconds();
+    Stroke=FMath::Max(Charge,0.18);
     const FVector DV=GetActorUpVector()*(400+500*Charge)*(Pair?1.:0.70);
     Pin(0);
     if(Pair) Body->AddImpulse(DV,NAME_None,true);
@@ -212,7 +187,8 @@ void ACourier::Move(float Dt,double Now,uint16 Down,uint16 Press,uint16 Release)
         return;
     }
     WaitForAir&=Touch&Down;
-    Pin(Down&BothPads&(Touch|Anchors)&~WaitForAir);
+    const uint8 Target=Down&BothPads&(Touch|Anchors)&~WaitForAir;
+    Pin(Target);
     if(!Anchors) { bCharging=false; Charge=0; }
     if(Anchors && (Press&Spring)) { ChargeAt=Now; bCharging=true; }
     if(bCharging)
@@ -222,16 +198,9 @@ void ACourier::Move(float Dt,double Now,uint16 Down,uint16 Press,uint16 Release)
         if(Charge>=1 && Old<1) Sound(TEXT("Full"));
     }
     const int Lean=int(bool(Down&ForwardLean))-int(bool(Down&BackLean));
-    const double Next=FMath::FInterpConstantTo(Offset,Anchors?12.*Lean:0.,Dt,60.);
-    if(Offset!=Next)
-    {
-        Offset=Next;
-        Body->SetCenterOfMass(FVector(Offset,0,0));
-        Body->WakeAllRigidBodies();
-    }
     const int Turn=int(bool(Down&TurnRight))-int(bool(Down&TurnLeft));
-    if(Turn && (Anchors==LeftPad || Anchors==RightPad))
-        Body->AddTorqueInRadians(FVector(0,0,Turn*17.),NAME_None,true);
+    if(Anchors) Aim(Dt,Lean,Turn,Down);
+    else if(Airborne()) SteerAir(Dt,Lean,Turn);
 }
 
 void ACourier::Tick(float Dt)
@@ -244,6 +213,7 @@ void ACourier::Tick(float Dt)
     Blocked&=Held;
     const uint16 Down=Held&~Blocked, Press=Down&~Last, Release=Last&~Down;
     Last=Down;
+    if((Press&ToggleClock) && !bBlown && !Finished()) ToggleTimer(Now);
     if((Press&Retry) || (!bStarted && (Press&ChangeRoute)))
     {
         if(!(Press&Retry))
@@ -260,15 +230,12 @@ void ACourier::Tick(float Dt)
     if(!bStarted)
     {
         if(!(Press&Touch&BothPads)) return;
-        Body->SetSimulatePhysics(true);
-        for(auto& Foot:Feet)
-            if(!Foot->IsWelded()) Foot->WeldTo(Body);
         bStarted=true;
-        Deadline=Now+10.;
+        Deadline=bClockEnabled?Now+FrozenTime:0.;
     }
     Resolve(Now,Dt,Down,Press,Release);
     Look();
-    Previous=GetActorLocation();
+    Previous=CabinetCenter();
 }
 
 double ACourier::Tilt() const
@@ -278,13 +245,29 @@ double ACourier::Tilt() const
 
 void ACourier::Look()
 {
+    // The feet stay planted. The cabinet rides down the struts before the release.
+    // Follow-through is visual only. Fire() applies the sole physics impulse.
+    const double Age=GetWorld()->GetTimeSeconds()-ReleasedAt;
+    double Drop=bCharging ? 26.*Charge : 0.;
+    double Reach=0.;
+    if(!bBlown && !Anchors && ReleasedAt>=0 && Age<0.32)
+    {
+        const double Lift=FMath::Clamp(Age/.085,0.,1.);
+        const double Return=FMath::Clamp((Age-.085)/.235,0.,1.);
+        const double Follow=FMath::Sin(UE_DOUBLE_PI*Return);
+        Drop=26.*Stroke*FMath::Square(1.-Lift) - 5.*Stroke*Follow;
+        Reach=Stroke*(Lift*(1.-Return)) * 28.;
+    }
+    Housing->SetRelativeLocation({0,0,-Drop});
     for(int I=0;I<2;++I)
     {
-        const double S=(Anchors&(1<<I))?Charge:0;
-        Coils[I]->SetRelativeScale3D(FVector(1,1,1-0.54*S));
+        Legs[I]->SetRelativeLocation(Pad(I)-FVector(0,0,Reach));
+        const double Length=38.-Drop+Reach;
+        Coils[I]->SetRelativeScale3D({1.+.13*Charge,1.+.13*Charge,Length/38.});
+        Pistons[I]->SetRelativeScale3D({.095,.095,Length/100.});
+        Pistons[I]->SetRelativeLocation({0,0,7.+Length*.5});
     }
-    if(Anchors && GetActorUpVector().Z>0)
-        CameraYaw=GetActorForwardVector().Rotation().Yaw;
+    if(Anchors) CameraYaw=PivotYaw;
 }
 
 void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)

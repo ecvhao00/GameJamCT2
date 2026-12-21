@@ -24,9 +24,17 @@ void ACourierHUD::DrawHUD()
     if(!P->Finished())
     {
         Box(0,18,226,67,Ink);
-        Box(0,18,226,4,P->Remaining()<=3?Red:Gold);
+        const bool Timed=P->bClockEnabled;
         const double Clock=FMath::CeilToDouble(P->Remaining()*10.)/10.;
-        Label(FString::Printf(TEXT("%04.1f  s"),Clock),0,51,1.95f,Clock<=3?Red:White);
+        Box(0,18,226,4,!Timed?Mint:Clock<=3?Red:Gold);
+        if(Timed) Label(FString::Printf(TEXT("%04.1f  s"),Clock),0,51,1.95f,Clock<=3?Red:White);
+        else Label(TEXT("시간 무제한"),0,51,1.4f,Mint);
+        if(!P->bBlown)
+        {
+            Box(-463,82,308,40,Ink);
+            Label(Timed?TEXT("F6   시간제한 끄기"):
+                FString::Printf(TEXT("F6   시간제한 켜기  ·  %.1f초"),Clock),-463,102,1.f,Timed?White:Mint);
+        }
         if(GetWorld()->GetTimeSeconds()<P->BonusUntil && !P->bBlown)
         {
             Box(0,107,178,52,Ink);
@@ -84,6 +92,17 @@ void ACourierHUD::DrawHUD()
         Box(0,Bottom-165,668,63,Ink);
         Label(TEXT("양쪽 클릭으로 발 고정"),0,Bottom-146,1.21f,Mint);
         Label(TEXT("한 발  A/D 회전    ·    W/S 기울이기    ·    Space 충전 후 놓기"),0,Bottom-117,.93f,White);
+    }
+    if(P->Airborne())
+    {
+        Box(0,Bottom-151,606,47,Ink);
+        Label(TEXT("공중 조절     W/S  앞뒤     A/D  좌우     ·     양쪽 클릭으로 착지"),0,Bottom-128,1.f,Mint);
+    }
+    else if(P->Anchors)
+    {
+        Box(0,Bottom-151,551,47,Ink);
+        Label(P->Anchors==BothPads ? TEXT("W/S  각도 조절   ·   키를 놓으면 각도 유지") :
+            TEXT("A/D  한 발 회전    ·    W/S  각도 조절"),0,Bottom-128,1.05f,White);
     }
     if(P->bBlown)
     {

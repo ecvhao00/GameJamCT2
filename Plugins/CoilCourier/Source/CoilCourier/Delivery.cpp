@@ -2,13 +2,25 @@
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
 #include "Engine/World.h"
-#include "PhysicsEngine/PhysicsConstraintComponent.h"
 
 // Display rounding is intentionally kept out of the arbitration below.
 double ACourier::Remaining() const
 {
+    if(!bClockEnabled) return FrozenTime;
     if(!bStarted) return 10;
     return bBlown || Finished() ? 0. : FMath::Max(0.,Deadline-GetWorld()->GetTimeSeconds());
+}
+
+void ACourier::ToggleTimer(double Now)
+{
+    if(bClockEnabled)
+    {
+        FrozenTime=Remaining();
+        Deadline=0.;
+        BonusUntil=0.;
+    }
+    else if(bStarted) Deadline=Now+FrozenTime;
+    bClockEnabled=!bClockEnabled;
 }
 
 void ACourier::Detonate(double Now)
@@ -31,7 +43,6 @@ void ACourier::Detonate(double Now)
         Legs[I]->SetVisibility(false,true);
     }
     Bomb->SetVisibility(false,true);
-    Body->SetCenterOfMass(FVector::ZeroVector);
     Body->SetPhysicsLinearVelocity(Velocity);
     Body->SetPhysicsAngularVelocityInRadians(Spin);
     Body->AddImpulse(Direction*1100,NAME_None,true);
@@ -46,21 +57,23 @@ void ACourier::Finish(int32 Points,const TCHAR* Reason)
     Deadline=0;
     Charge=0;
     bCharging=false;
-    Pin(0);
+    Anchors=0;
     if(Score)
     {
         ++Awards;
         Sound(Score==700?TEXT("Delivered"):TEXT("Chime"));
     }
-    Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
-    Body->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
-    Body->SetCenterOfMass(FVector::ZeroVector);
-    Body->SetSimulatePhysics(false);
+    if(Body->IsSimulatingPhysics())
+    {
+        Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
+        Body->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+        Body->SetSimulatePhysics(false);
+    }
 }
 
 void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Release)
 {
-    const FVector Here=GetActorLocation();
+    const FVector Here=CabinetCenter();
     const FCollisionShape Cabinet=FCollisionShape::MakeBox(Body->GetUnscaledBoxExtent());
     FCollisionQueryParams Query(SCENE_QUERY_STAT(CourierBody),false,this);
     Query.bFindInitialOverlaps=true;
@@ -85,14 +98,18 @@ void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Relea
         {
             bConsumed=true;
             Pickup->SetVisibility(false,true);
-            Deadline+=2.;
+            if(bClockEnabled) Deadline+=2.;
+            else FrozenTime+=2.;
             BonusUntil=Now+1.;
             Sound(TEXT("Bonus"));
         }
-        if(Now>=Deadline) { Detonate(Now); return; }
-        const int Seconds=FMath::CeilToInt(Deadline-Now);
-        if(Seconds<=3 && Seconds!=LastBeep) Sound(TEXT("Beep"));
-        LastBeep=Seconds;
+        if(bClockEnabled)
+        {
+            if(Now>=Deadline) { Detonate(Now); return; }
+            const int Seconds=FMath::CeilToInt(Deadline-Now);
+            if(Seconds<=3 && Seconds!=LastBeep) Sound(TEXT("Beep"));
+            LastBeep=Seconds;
+        }
         Move(Dt,Now,Down,Press,Release);
         return;
     }

@@ -78,33 +78,34 @@ UBoxComponent* Solid(USceneComponent* Parent,FVector P,FVector Size)
 void ACourier::MakeMachine()
 {
     using namespace Street;
-    Shape(Body,{0,0,0},{68,108,164},Red);
-    Shape(Body,{0,0,78},{71,111,9},Cream);
-    Shape(Body,{0,0,-78},{71,111,9},Ink);
+    Housing=Node(this,Body,FVector::ZeroVector);
+    Shape(Housing,{0,0,0},{68,108,164},Red);
+    Shape(Housing,{0,0,78},{71,111,9},Cream);
+    Shape(Housing,{0,0,-78},{71,111,9},Ink);
     // The dispenser faces the camera. The striped upper lip points downrange.
-    Shape(Body,{-35,0,30},{4,93,79},Cream);
-    Shape(Body,{-38,0,30},{3,86,68},Navy);
+    Shape(Housing,{-35,0,30},{4,93,79},Cream);
+    Shape(Housing,{-38,0,30},{3,86,68},Navy);
     for(int J=0;J<3;++J)
     {
         for(int K=0;K<6;++K)
         {
             uint32 C[]={Mint,Gold,Red,Glass,Cream,Gold};
-            Shape(Body,{-40.,K*13.-32.5,J*21.+13},{9,9,15},C[(J+K)%6],{},TEXT("Cylinder"));
-            Shape(Body,{-40.,K*13.-32.5,J*21.+15},{9.4,9.4,3},Cream,{},TEXT("Cylinder"));
+            Shape(Housing,{-40.,K*13.-32.5,J*21.+13},{9,9,15},C[(J+K)%6],{},TEXT("Cylinder"));
+            Shape(Housing,{-40.,K*13.-32.5,J*21.+15},{9.4,9.4,3},Cream,{},TEXT("Cylinder"));
         }
-        Shape(Body,{-41,0,21.*J+3},{6,84,3},Cream);
+        Shape(Housing,{-41,0,21.*J+3},{6,84,3},Cream);
     }
-    Shape(Body,{-36,-31,-25},{5,24,27},Ink);
-    Shape(Body,{-39,-31,-19},{3,15,7},Mint);
-    Shape(Body,{-36,6,-54},{6,70,22},Ink);
-    Shape(Body,{-40,6,-47},{4,64,5},Navy);
+    Shape(Housing,{-36,-31,-25},{5,24,27},Ink);
+    Shape(Housing,{-39,-31,-19},{3,15,7},Mint);
+    Shape(Housing,{-36,6,-54},{6,70,22},Ink);
+    Shape(Housing,{-40,6,-47},{4,64,5},Navy);
     for(int Sign:{-1,1})
     {
-        Shape(Body,{0,Sign*54.,11},{32,3,32},Cream,{45,0,0});
-        Shape(Body,{0,Sign*56.,11},{15,3,15},Red,{45,0,0});
-        Shape(Body,{24,Sign*50.,87},{11,9,12},Gold);
+        Shape(Housing,{0,Sign*54.,11},{32,3,32},Cream,{45,0,0});
+        Shape(Housing,{0,Sign*56.,11},{15,3,15},Red,{45,0,0});
+        Shape(Housing,{24,Sign*50.,87},{11,9,12},Gold);
     }
-    Bomb=Node(this,Body,{0,0,101});
+    Bomb=Node(this,Housing,{0,0,101});
     Ball(Bomb,{0,0,0},{44,44,44},Ink);
     Shape(Bomb,{0,0,21},{16,16,10},Gold);
     Shape(Bomb,{0,0,32},{5,5,14},Ink);
@@ -115,9 +116,10 @@ void ACourier::MakeMachine()
         Legs[I]=Node(this,Body,Pad(I));
         Ball(Legs[I],{0,0,0},{39,39,26},Ink);
         Shape(Legs[I],{0,0,6},{39,39,5},Mint,{},TEXT("Cylinder"));
-        Shape(Legs[I],{0,0,24},{10,10,39},Navy,{},TEXT("Cylinder"));
+        Pistons[I]=Shape(Legs[I],{0,0,24},{10,10,39},Navy,{},TEXT("Cylinder"));
         Coils[I]=Node(this,Legs[I],{0,0,7});
         Helix(Coils[I]);
+        Shape(Housing,{0,Pad(I).Y,-81},{37,37,5},Gold,{},TEXT("Cylinder"));
     }
 }
 
