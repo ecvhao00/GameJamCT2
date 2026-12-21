@@ -120,7 +120,7 @@ void ACourierHUD::DrawHUD()
             int32 Count=0;
             for(bool Taken:P->Collected) Count+=Taken;
             Box(-463,166,308,38,Ink);
-            Label(FString::Printf(TEXT("시간 링   %d / %d     ·     +2초"),Count,P->Rings.Num()),-463,185,.98f,Mint);
+            Label(FString::Printf(TEXT("회중시계   %d / %d     ·     +2초"),Count,P->Rings.Num()),-463,185,.98f,Mint);
         }
     }
     else Label(P->bSide?TEXT("연습   /   오른쪽 30°"):TEXT("연습   /   정면 7 m"),-463,52,1.2f,White);

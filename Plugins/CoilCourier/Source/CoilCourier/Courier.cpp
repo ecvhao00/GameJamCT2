@@ -175,13 +175,12 @@ void ACourier::ResetRun()
     Flare=nullptr;
     bBlown=false;
     TakeoffZ=0.;
-    Collected.Init(false,Rings.Num());
+    ResetTimePickups();
     Failure.Reset();
     Deadline=BurstAt=Rest=BonusUntil=0;
     Score={};
     Awards=0;
     LastBeep=4;
-    for(const auto& Ring : Rings) Ring->SetVisibility(true,true);
     if(Body->IsSimulatingPhysics())
     {
         Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
@@ -310,6 +309,7 @@ void ACourier::Tick(float Dt)
         ResetRun();
         return;
     }
+    AnimateTimePickups(Now);
     AnimateBurst(Now);
     if(Finished()) return;
     const uint8 OldContact=Touch;

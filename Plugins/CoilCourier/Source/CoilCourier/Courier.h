@@ -37,6 +37,18 @@ enum ECourierButton : uint16
     Advance=1024, Practice=2048, ViewMap=4096
 };
 
+USTRUCT()
+struct FTimePickupVisual
+{
+    GENERATED_BODY()
+
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Watch;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Bubble;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Film;
+    double Facing=0.;
+    double PopStart=-1.;
+};
+
 struct FCourierScore
 {
     int32 Base=0, Stunts=0, TimeLeft=0, Duration=0, Speed=0;
@@ -142,6 +154,12 @@ private:
     void Move(float Dt, double Now, uint16 Down, uint16 Press, uint16 Release);
     UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Rings;
     TArray<bool> Collected;
+    UPROPERTY() TArray<FTimePickupVisual> TimeVisuals;
+    double PickupEpoch=0.;
+    void AddTimePickup(USceneComponent* Root,FVector Center,double Yaw=0.);
+    void ResetTimePickups();
+    void PopTimePickup(int32 Index,double Now);
+    void AnimateTimePickups(double Now);
     UPROPERTY() TArray<TObjectPtr<AActor>> Debris;
     UPROPERTY() TObjectPtr<AActor> Flare;
     double Deadline=0, BurstAt=0, Rest=0, BonusUntil=0;

@@ -145,6 +145,7 @@ void ACourier::MakeCourse()
     auto* Root=Node(Course,nullptr,FVector::ZeroVector);
     Root->SetWorldRotation(FRotator(0,bSide?30:0,0));
     Rings.Reset();
+    TimeVisuals.Reset();
     Surfaces.Reset();
     CourseMaterials.Reset();
     Wall=Floor=nullptr;
@@ -201,18 +202,7 @@ void ACourier::MakePractice(USceneComponent* Root)
     Goal->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     Goal->SetCollisionResponseToAllChannels(ECR_Overlap);
     Goal->SetGenerateOverlapEvents(false);
-    auto* Pickup=Node<UBoxComponent>(Course,Root,{355,0,413});
-    Rings.Add(Pickup);
-    Pickup->SetBoxExtent({35,47,56});
-    Pickup->SetCollisionObjectType(ECC_WorldDynamic);
-    Pickup->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-    Pickup->SetCollisionResponseToAllChannels(ECR_Overlap);
-    Pickup->SetGenerateOverlapEvents(false);
-    Shape(Pickup,{0,0,0},{78,78,14},Gold,{90,0,0},TEXT("Cylinder"));
-    Shape(Pickup,{-9,0,0},{64,64,7},Ink,{90,0,0},TEXT("Cylinder"));
-    Shape(Pickup,{-14,0,0},{5,42,10},Mint);
-    Shape(Pickup,{-14,0,0},{5,10,42},Mint);
-    Shape(Pickup,{0,0,41},{14,26,12},Gold);
+    AddTimePickup(Root,{355,0,413});
     Shape(Root,{700,0,1},{200,300,1},Teal);
     for(int S:{-1,1})
     {

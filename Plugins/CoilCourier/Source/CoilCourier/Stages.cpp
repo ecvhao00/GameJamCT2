@@ -4,6 +4,8 @@
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
@@ -257,6 +259,73 @@ static void Dress(USceneComponent* Root,int32 Number,const FPart& Part)
 }
 }
 
+void ACourier::AddTimePickup(USceneComponent* Root,FVector Center,double Yaw)
+{
+    // Only the children move. Keep the existing cabinet sweep and trigger at the level marker.
+    auto* Trigger=Stages::Trigger(Root,Center,{70,94,112});
+    Rings.Add(Trigger);
+    auto& Art=TimeVisuals.AddDefaulted_GetRef();
+    Art.Facing=Yaw;
+    Art.Watch=Stages::Model(Trigger,TEXT("Pickup_PocketWatch"),FVector::ZeroVector);
+    Art.Bubble=Stages::Model(Trigger,TEXT("Pickup_Bubble"),FVector::ZeroVector);
+    if(Art.Bubble)
+    {
+        Art.Bubble->SetCastShadow(false);
+        Art.Film=Art.Bubble->CreateDynamicMaterialInstance(0);
+    }
+}
+
+void ACourier::ResetTimePickups()
+{
+    Collected.Init(false,Rings.Num());
+    PickupEpoch=GetWorld()->GetTimeSeconds();
+    for(int32 I=0; I<Rings.Num(); ++I)
+    {
+        auto& Art=TimeVisuals[I];
+        Art.PopStart=-1.;
+        Rings[I]->SetVisibility(true,true);
+        if(Art.Bubble) Art.Bubble->SetRelativeScale3D({1,-1,1});
+        if(Art.Film) Art.Film->SetScalarParameterValue(TEXT("Visibility"),1.f);
+    }
+    AnimateTimePickups(PickupEpoch);
+}
+
+void ACourier::PopTimePickup(int32 Index,double Now)
+{
+    Collected[Index]=true;
+    auto& Art=TimeVisuals[Index];
+    if(Art.Watch) Art.Watch->SetVisibility(false);
+    Art.PopStart=Now;
+}
+
+void ACourier::AnimateTimePickups(double Now)
+{
+    const double T=Now-PickupEpoch;
+    for(int32 I=0; I<TimeVisuals.Num(); ++I)
+    {
+        auto& Art=TimeVisuals[I];
+        if(Collected[I])
+        {
+            if(Art.PopStart<0.) continue;
+            // Expand the film at the point of contact, then retire it after the fade.
+            const double Age=FMath::Clamp((Now-Art.PopStart)/.2,0.,1.);
+            if(Art.Bubble) Art.Bubble->SetRelativeScale3D(FVector(1,-1,1)*(1.+.45*Age*(2.-Age)));
+            if(Art.Film) Art.Film->SetScalarParameterValue(TEXT("Visibility"),float(1.-Age*Age));
+            if(Age>=1.)
+            {
+                if(Art.Bubble) Art.Bubble->SetVisibility(false);
+                Art.PopStart=-1.;
+            }
+            continue;
+        }
+        const FVector Lift(0,0,12.*FMath::Sin(T*1.8*2.*UE_DOUBLE_PI+I*1.4));
+        const double Yaw=Art.Facing-32.+FMath::Fmod(55.*T,360.);
+        const double Tilt=12.*FMath::Sin(2.*T+I);
+        if(Art.Watch) Art.Watch->SetRelativeLocationAndRotation(Lift,FRotator(0,Yaw,Tilt));
+        if(Art.Bubble) Art.Bubble->SetRelativeLocation(Lift);
+    }
+}
+
 void ACourier::MakeStage(USceneComponent* Root)
 {
     using namespace Stages;
@@ -273,10 +342,7 @@ void ACourier::MakeStage(USceneComponent* Root)
 
     for(const FVector& Center:Data.Rings)
     {
-        auto* Ring=Trigger(Root,Center,{70,94,112});
-        Rings.Add(Ring);
-        const double Yaw=(Stage==8 && Center.Y==-280) ? -90. : 0.;
-        Model(Ring,TEXT("Shared_TimePickupRing"),FVector::ZeroVector,FVector::OneVector,{0,Yaw,0});
+        AddTimePickup(Root,Center,(Stage==8 && Center.Y==-280) ? -90. : 0.);
     }
     for(const FPart& Part:Data.Parts)
     {

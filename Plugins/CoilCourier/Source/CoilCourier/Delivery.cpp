@@ -110,8 +110,7 @@ void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Relea
         if(bBlown) continue;
         const int32 Index=Rings.IndexOfByKey(Hit.GetComponent());
         if(Index==INDEX_NONE || Collected[Index]) continue;
-        Collected[Index]=true;
-        Rings[Index]->SetVisibility(false,true);
+        PopTimePickup(Index,Now);
         if(bClockEnabled) Deadline+=2.;
         else FrozenTime+=2.;
         BonusUntil=Now+1.;

@@ -148,15 +148,32 @@ int32 ACourier::RunStageChecks(float Dt)
         if(F==2+2*Rings.Num())
         {
             bool Hidden=true;
-            for(int32 I=0;I<Rings.Num();++I) Hidden&=Collected[I] && !Rings[I]->GetChildComponent(0)->IsVisible();
+            for(int32 I=0;I<Rings.Num();++I)
+            {
+                const auto& Art=TimeVisuals[I];
+                Hidden&=Collected[I] && Art.Watch && !Art.Watch->IsVisible()
+                    && Rings[I]->GetComponentLocation().Equals(Data.Rings[I])
+                    && Rings[I]->GetUnscaledBoxExtent().Equals(FVector(35,47,56));
+            }
+            // The last watch was collected two frames ago. Its shell is still expanding.
+            const auto& Popping=TimeVisuals[0];
+            Hidden&=Popping.Film && Popping.Bubble && Popping.Bubble->IsVisible()
+                && Popping.Bubble->GetRelativeScale3D().X>1.;
             Expect(Hidden && FMath::IsNearlyEqual(Deadline-StartedAt,10.+2.*Rings.Num(),.001),
-                TEXT("all real rings add two seconds each exactly once"));
+                TEXT("fixed triggers award +2 once, watch hidden, bubble expands"));
             Held=Retry;
         }
         if(F==3+2*Rings.Num())
         {
             bool Visible=true;
-            for(int32 I=0;I<Rings.Num();++I) Visible&=!Collected[I] && Rings[I]->GetChildComponent(0)->IsVisible();
+            for(int32 I=0;I<Rings.Num();++I)
+            {
+                const auto& Art=TimeVisuals[I];
+                Visible&=!Collected[I] && Art.Watch && Art.Watch->IsVisible()
+                    && Art.Bubble && Art.Bubble->IsVisible() && Art.PopStart<0.
+                    && Art.Bubble->GetRelativeScale3D().Equals(FVector(1,-1,1))
+                    && Art.Watch->GetRelativeLocation().Equals(Art.Bubble->GetRelativeLocation());
+            }
             Expect(Visible && !bStarted && Remaining()==10. && SlowSecondsLeft==6.,TEXT("R restores clock / rings / slow"));
             Held=ForwardLean;
         }
@@ -191,7 +208,9 @@ int32 ACourier::RunStageChecks(float Dt)
         }
         if(F*Dt>4.8)
         {
-            Expect(Score.Base==1000 && LaunchCount==1 && Collected[0],TEXT("clear guard from controls and take ring"));
+            Expect(Score.Base==1000 && LaunchCount==1 && Collected[0] &&
+                TimeVisuals[0].Bubble && !TimeVisuals[0].Bubble->IsVisible(),
+                TEXT("clear guard from controls, take watch and retire bubble"));
             Held=Advance; ++Step; F=0;
         }
         return -1;
