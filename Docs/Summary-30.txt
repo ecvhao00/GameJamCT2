@@ -1,74 +1,75 @@
-[2026.12.21-05.47.35:321][  6]LogTemp: Display: COIL PASS 00 ready pads=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:322][ 10]LogTemp: Display: COIL PASS 00 Enhanced Input and stable lock pads=3 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:337][ 53]LogTemp: Display: COIL PASS 01 locked heading + tilt pads=3 touch=3 tilt=41.60 yaw=0.00 pos=X=82.991 Y=0.000 Z=106.475
-[2026.12.21-05.47.35:350][ 92]LogTemp: Display: COIL PASS 02 locked heading + tilt pads=3 touch=3 tilt=-41.60 yaw=0.00 pos=X=-82.991 Y=0.000 Z=106.475
-[2026.12.21-05.47.35:356][114]LogTemp: Display: COIL PASS 03 single pivot and relock pads=3 touch=3 tilt=-0.00 yaw=21.70 pos=X=-12.202 Y=-2.339 Z=138.000
-[2026.12.21-05.47.35:362][136]LogTemp: Display: COIL PASS 04 single pivot and relock pads=3 touch=3 tilt=-0.00 yaw=-21.70 pos=X=-12.202 Y=2.339 Z=138.000
-[2026.12.21-05.47.35:372][167]LogTemp: Display: COIL PASS 05 liftoff + welds pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=248.853
-[2026.12.21-05.47.35:396][238]LogTemp: Display: COIL PASS 05 air spam ignored and landing pads=3 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.001 Z=138.000
-[2026.12.21-05.47.35:404][261]LogTemp: Display: COIL PASS 06 cancel pads=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:412][289]LogTemp: Display: COIL PASS 07 simultaneous release pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=2.396 Z=212.367
-[2026.12.21-05.47.35:413][293]LogTemp: Display: COIL PASS 08 ten second clock pads=3 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:414][294]LogTemp: Display: COIL PASS 08 pickup wins tie pads=3 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:415][298]LogTemp: Display: COIL PASS 08 pickup once pads=3 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:416][299]LogTemp: Display: COIL PASS 08 reset charge with buttons still down pads=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:495][602]LogTemp: Display: COIL PASS 09 natural 10 s + space = one burst pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=174.013
-[2026.12.21-05.47.35:496][603]LogTemp: Display: COIL PASS 09 reset after burst pads=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:499][611]LogTemp: Display: COIL PASS 10 goal beats deadline, single award pads=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:504][619]LogTemp: Display: COIL PASS 11 debris ignored, bonus disabled pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=275.520
-[2026.12.21-05.47.35:506][623]LogTemp: Display: COIL PASS 11 burst delivery pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=700.000 Y=0.000 Z=150.000
-[2026.12.21-05.47.35:527][674]LogTemp: Display: COIL REBOUND maxY=151.82 reversed=1
-[2026.12.21-05.47.35:527][674]LogTemp: Display: COIL PASS 12 side wall rebound then goal pads=0 touch=0 tilt=89.44 yaw=81.32 pos=X=533.246 Y=151.229 Z=37.911
-[2026.12.21-05.47.35:536][705]LogTemp: Display: COIL PASS 13 30 degrees, fully charged pads=3 touch=3 tilt=30.00 yaw=0.00 pos=X=62.500 Y=0.000 Z=121.253
-[2026.12.21-05.47.35:556][753]LogTemp: Display: COIL RANGE hz=30 x=720.80 cm
-[2026.12.21-05.47.35:556][753]LogTemp: Display: COIL PASS 13 flight and airborne pickup pads=0 touch=0 tilt=36.86 yaw=-0.67 pos=X=783.302 Y=0.091 Z=115.203
-[2026.12.21-05.47.35:565][784]LogTemp: Display: COIL PASS 14 30 degrees, fully charged pads=3 touch=3 tilt=30.00 yaw=0.00 pos=X=62.500 Y=0.000 Z=121.253
-[2026.12.21-05.47.35:590][862]LogTemp: Display: COIL PASS 14 30 degree delivery pads=0 touch=0 tilt=30.00 yaw=0.00 pos=X=632.500 Y=0.000 Z=318.207
-[2026.12.21-05.47.35:593][872]LogTemp: Display: COIL PASS 15 fall pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=3000.000 Y=0.000 Z=-250.000
-[2026.12.21-05.47.35:601][882]LogTemp: Display: COIL PASS 16 fall pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=3000.000 Y=0.000 Z=-250.000
-[2026.12.21-05.47.35:624][931]LogTemp: Display: COIL STOP rest=0.767 time=1.500 speed=0.000
-[2026.12.21-05.47.35:624][931]LogTemp: Display: COIL PASS 17 rest / flight timeout pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=82.000
-[2026.12.21-05.47.35:691][ 94]LogTemp: Display: COIL STOP rest=0.000 time=5.300 speed=0.000
-[2026.12.21-05.47.35:691][ 94]LogTemp: Display: COIL PASS 18 rest / flight timeout pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=8058.322
-[2026.12.21-05.47.35:732][230]LogTemp: Display: COIL PASS 19 normal from controls pads=0 touch=0 tilt=30.40 yaw=0.00 pos=X=640.133 Y=0.000 Z=313.765
-[2026.12.21-05.47.35:853][645]LogTemp: Display: COIL PASS 20 burst from controls pads=0 touch=0 tilt=16.00 yaw=0.00 pos=X=630.750 Y=0.000 Z=311.053
-[2026.12.21-05.47.35:862][648]LogTemp: Display: COIL PASS 21 right porch pads=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:903][766]LogTemp: Display: COIL PASS 21 turn to right porch and deliver pads=0 touch=0 tilt=30.40 yaw=27.30 pos=X=553.698 Y=289.921 Z=313.765
-[2026.12.21-05.47.35:909][783]LogTemp: Display: COIL PASS 22 held keys blocked and route retained pads=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:910][786]LogTemp: Display: COIL PASS 22 release and press re-arms pads=3 touch=3 tilt=3.20 yaw=0.00 pos=X=6.978 Y=0.000 Z=137.805
-[2026.12.21-05.47.35:927][817]LogTemp: Display: COIL PASS 23 airborne before fuse pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=297.747
-[2026.12.21-05.47.35:930][818]LogTemp: Display: COIL PASS 23 airborne additive impulse pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=357.227
-[2026.12.21-05.47.35:965][849]LogTemp: Display: COIL PASS 24 opposed axes and retained charge pads=1 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.35:967][855]LogTemp: Display: COIL PASS 25 high speed cabinet sweep pads=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=910.000 Y=0.000 Z=165.000
-[2026.12.21-05.47.35:976][886]LogTemp: Display: COIL PASS 26 held 24 degrees with compressed coils pads=3 touch=3 tilt=24.00 yaw=0.00 pos=X=50.842 Y=0.000 Z=127.193
-[2026.12.21-05.47.35:988][916]LogTemp: Display: COIL PASS 26 reverse to -24 without unpinning pads=3 touch=3 tilt=-24.00 yaw=0.00 pos=X=-50.842 Y=0.000 Z=127.193
-[2026.12.21-05.47.35:989][919]LogTemp: Display: COIL PASS 26 visible extension and backward launch pads=0 touch=0 tilt=-24.00 yaw=0.00 pos=X=-87.448 Y=0.000 Z=204.186
-[2026.12.21-05.47.35:993][931]LogTemp: Display: COIL PASS 26 spring returns to rest pads=0 touch=0 tilt=-24.00 yaw=0.00 pos=X=-233.874 Y=0.000 Z=414.155
-[2026.12.21-05.47.36:014][992]LogTemp: Display: COIL PASS 27 stationary support while turning pads=1 touch=3 tilt=-0.00 yaw=158.90 pos=X=-11.880 Y=-63.787 Z=138.000
-[2026.12.21-05.47.36:032][ 52]LogTemp: Display: COIL PASS 27 coast stops without tipping pads=1 touch=3 tilt=-0.00 yaw=-110.10 pos=X=30.990 Y=-44.341 Z=138.000
-[2026.12.21-05.47.36:032][ 53]LogTemp: Display: COIL PASS 27 relock after long turn pads=3 touch=3 tilt=-0.00 yaw=-110.10 pos=X=30.990 Y=-44.341 Z=138.000
-[2026.12.21-05.47.36:055][114]LogTemp: Display: COIL PASS 28 stationary support while turning pads=2 touch=3 tilt=-0.00 yaw=-158.90 pos=X=-11.880 Y=63.787 Z=138.000
-[2026.12.21-05.47.36:075][174]LogTemp: Display: COIL PASS 28 coast stops without tipping pads=2 touch=3 tilt=-0.00 yaw=110.10 pos=X=30.990 Y=44.341 Z=138.000
-[2026.12.21-05.47.36:075][175]LogTemp: Display: COIL PASS 28 relock after long turn pads=3 touch=3 tilt=-0.00 yaw=110.10 pos=X=30.990 Y=44.341 Z=138.000
-[2026.12.21-05.47.36:088][216]LogTemp: Display: COIL AIR vx=22.63 vy=22.63 vz=606.00 roll=11.93
-[2026.12.21-05.47.36:088][216]LogTemp: Display: COIL PASS 29 air trim pitch roll and planar speed, no lift pads=0 touch=0 tilt=11.93 yaw=-1.23 pos=X=3.884 Y=3.884 Z=362.663
-[2026.12.21-05.47.36:095][236]LogTemp: Display: COIL PASS 29 air countersteer levels cabinet pads=0 touch=0 tilt=0.04 yaw=-0.00 pos=X=4.530 Y=4.530 Z=546.965
-[2026.12.21-05.47.36:109][281]LogTemp: Display: COIL PASS 29 relocked both pads after air trim pads=3 touch=3 tilt=-0.00 yaw=-0.00 pos=X=4.525 Y=4.526 Z=138.000
-[2026.12.21-05.47.36:124][322]LogTemp: Display: COIL AIR vx=-22.63 vy=-22.63 vz=606.00 roll=-11.93
-[2026.12.21-05.47.36:124][322]LogTemp: Display: COIL PASS 30 air trim pitch roll and planar speed, no lift pads=0 touch=0 tilt=-11.93 yaw=-1.23 pos=X=-3.884 Y=-3.884 Z=362.663
-[2026.12.21-05.47.36:132][342]LogTemp: Display: COIL PASS 30 air countersteer levels cabinet pads=0 touch=0 tilt=-0.04 yaw=-0.00 pos=X=-4.531 Y=-4.530 Z=546.965
-[2026.12.21-05.47.36:148][387]LogTemp: Display: COIL PASS 30 relocked both pads after air trim pads=3 touch=3 tilt=-0.00 yaw=-0.00 pos=X=-4.527 Y=-4.525 Z=138.000
-[2026.12.21-05.47.36:172][478]LogTemp: Display: COIL PASS 31 freeze clock in run pads=3 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.36:262][778]LogTemp: Display: COIL PASS 31 eleven seconds without a fuse pads=3 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.36:269][808]LogTemp: Display: COIL PASS 31 resume old deadline from frozen balance pads=3 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.36:339][ 48]LogTemp: Display: COIL PASS 31 one resumed explosion pads=0 touch=0 tilt=-0.00 yaw=-0.00 pos=X=-0.000 Y=0.000 Z=740.298
-[2026.12.21-05.47.36:341][ 55]LogTemp: Display: COIL PASS 32 F6 through Enhanced Input pads=0 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.36:343][ 61]LogTemp: Display: COIL PASS 32 start untimed pads=3 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.36:343][ 63]LogTemp: Display: COIL PASS 32 R retains untimed mode pads=0 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.36:344][ 69]LogTemp: Display: COIL PASS 32 F6 restored pads=0 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
-[2026.12.21-05.47.36:353][ 85]LogTemp: Display: COIL PASS 33 no controls after blast pads=0 touch=0 tilt=-0.00 yaw=-0.00 pos=X=-0.000 Y=0.000 Z=498.293
-[2026.12.21-05.47.36:380][161]LogTemp: Display: COIL PASS 34 sustained steering without rollover pads=0 touch=0 tilt=0.00 yaw=0.00 pos=X=-0.000 Y=173.208 Z=396.549
-[2026.12.21-05.47.36:395][206]LogTemp: Display: COIL PASS 34 settle second foot without unwanted turn pads=3 touch=3 tilt=0.00 yaw=0.00 pos=X=-0.000 Y=155.023 Z=138.000
-[2026.12.21-05.47.36:402][237]LogTemp: Display: COIL PASS 35 no air steering while on cabinet side pads=0 touch=0 tilt=90.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=34.000
-[2026.12.21-05.47.36:497][507]LogTemp: Display: COIL PASS 36 three stable launches in untimed mode pads=3 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.002 Z=138.000
-[2026.12.21-05.47.36:498][510]LogTemp: Display: COIL END hz=30 failures=0
+[2026.12.21-06.59.01:585][  6]LogTemp: Display: COIL PASS 00 ready dynamic=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.01:586][ 10]LogTemp: Display: COIL PASS 00 mouse clicks have no gameplay action dynamic=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.01:588][ 14]LogTemp: Display: COIL PASS 00 Space starts dynamic run without mouse dynamic=1 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.01:590][ 18]LogTemp: Display: COIL PASS 00 Enhanced Input jump dynamic=1 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=170.998
+[2026.12.21-06.59.01:597][ 34]LogTemp: Display: COIL PASS 01 lean from rest dynamic=1 touch=3 tilt=9.48 yaw=0.12 pos=X=17.397 Y=0.042 Z=136.294
+[2026.12.21-06.59.01:603][ 49]LogTemp: Display: COIL PASS 01 momentum after key release dynamic=1 touch=3 tilt=24.91 yaw=0.13 pos=X=53.439 Y=0.124 Z=126.374
+[2026.12.21-06.59.01:609][ 65]LogTemp: Display: COIL PASS 02 lean from rest dynamic=1 touch=3 tilt=-9.48 yaw=-0.12 pos=X=-17.397 Y=0.042 Z=136.294
+[2026.12.21-06.59.01:617][ 80]LogTemp: Display: COIL PASS 02 momentum after key release dynamic=1 touch=3 tilt=-24.91 yaw=-0.13 pos=X=-53.439 Y=0.124 Z=126.374
+[2026.12.21-06.59.01:629][107]LogTemp: Display: COIL PASS 03 ground turn without a pivot dynamic=1 touch=3 tilt=0.00 yaw=18.26 pos=X=-0.004 Y=0.002 Z=138.000
+[2026.12.21-06.59.01:641][134]LogTemp: Display: COIL PASS 04 ground turn without a pivot dynamic=1 touch=3 tilt=-0.00 yaw=-18.26 pos=X=0.004 Y=0.002 Z=138.000
+[2026.12.21-06.59.01:655][165]LogTemp: Display: COIL PASS 05 liftoff + welds dynamic=1 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=255.873
+[2026.12.21-06.59.01:688][252]LogTemp: Display: COIL PASS 05 air spam ignored and dynamic landing dynamic=1 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.001 Z=138.000
+[2026.12.21-06.59.01:697][275]LogTemp: Display: COIL PASS 06 loss of contact cancels charge dynamic=1 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=470.147
+[2026.12.21-06.59.01:711][307]LogTemp: Display: COIL PASS 07 one foot impulse dynamic=1 touch=2 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=-3.957 Z=156.523
+[2026.12.21-06.59.01:713][311]LogTemp: Display: COIL PASS 08 ten second clock dynamic=1 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.01:713][312]LogTemp: Display: COIL PASS 08 pickup wins tie dynamic=1 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.01:715][316]LogTemp: Display: COIL PASS 08 pickup once dynamic=1 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.01:715][317]LogTemp: Display: COIL PASS 08 reset charge with buttons still down dynamic=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.01:831][620]LogTemp: Display: COIL PASS 09 natural 10 s + space = one burst dynamic=1 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=163.673
+[2026.12.21-06.59.01:832][621]LogTemp: Display: COIL PASS 09 reset after burst dynamic=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.01:834][629]LogTemp: Display: COIL PASS 10 goal beats deadline, single award dynamic=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.01:841][637]LogTemp: Display: COIL PASS 11 debris ignored, bonus disabled dynamic=1 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=237.427
+[2026.12.21-06.59.01:842][641]LogTemp: Display: COIL PASS 11 burst delivery dynamic=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=700.000 Y=0.000 Z=150.000
+[2026.12.21-06.59.01:868][692]LogTemp: Display: COIL REBOUND maxY=143.31 reversed=1
+[2026.12.21-06.59.01:868][692]LogTemp: Display: COIL PASS 12 side wall rebound then goal dynamic=0 touch=0 tilt=90.00 yaw=12.11 pos=X=517.121 Y=118.831 Z=34.000
+[2026.12.21-06.59.01:883][723]LogTemp: Display: COIL PASS 13 30 degrees, fully charged dynamic=1 touch=3 tilt=30.00 yaw=0.00 pos=X=62.500 Y=0.000 Z=121.253
+[2026.12.21-06.59.01:910][791]LogTemp: Display: COIL RANGE hz=30 x=726.11 cm
+[2026.12.21-06.59.01:910][791]LogTemp: Display: COIL PASS 13 flight and airborne pickup dynamic=1 touch=0 tilt=32.55 yaw=0.37 pos=X=788.613 Y=0.026 Z=118.449
+[2026.12.21-06.59.01:924][822]LogTemp: Display: COIL PASS 14 30 degrees, fully charged dynamic=1 touch=3 tilt=30.00 yaw=0.00 pos=X=62.500 Y=0.000 Z=121.253
+[2026.12.21-06.59.01:952][900]LogTemp: Display: COIL PASS 14 30 degree delivery dynamic=0 touch=0 tilt=30.00 yaw=0.00 pos=X=638.500 Y=0.000 Z=322.175
+[2026.12.21-06.59.01:956][910]LogTemp: Display: COIL PASS 15 fall dynamic=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=3000.000 Y=0.000 Z=-250.000
+[2026.12.21-06.59.01:962][920]LogTemp: Display: COIL PASS 16 fall dynamic=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=3000.000 Y=0.000 Z=-250.000
+[2026.12.21-06.59.01:986][969]LogTemp: Display: COIL STOP rest=0.767 time=1.500 speed=0.000
+[2026.12.21-06.59.01:986][969]LogTemp: Display: COIL PASS 17 rest / flight timeout dynamic=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=82.000
+[2026.12.21-06.59.02:059][132]LogTemp: Display: COIL STOP rest=0.000 time=5.300 speed=0.000
+[2026.12.21-06.59.02:059][132]LogTemp: Display: COIL PASS 18 rest / flight timeout dynamic=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=14029.161
+[2026.12.21-06.59.02:074][166]LogTemp: Display: COIL RELEASE tilt=27.06 charge=1.00
+[2026.12.21-06.59.02:109][277]LogTemp: Display: COIL PASS 19 normal from controls dynamic=0 touch=0 tilt=34.07 yaw=0.15 pos=X=681.128 Y=1.843 Z=320.502
+[2026.12.21-06.59.02:221][578]LogTemp: Display: COIL BURST tilt=16.10
+[2026.12.21-06.59.02:273][701]LogTemp: Display: COIL PASS 20 burst from controls dynamic=0 touch=0 tilt=-18.93 yaw=-4.62 pos=X=819.637 Y=4.782 Z=294.589
+[2026.12.21-06.59.02:282][704]LogTemp: Display: COIL PASS 21 right porch dynamic=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:348][834]LogTemp: Display: COIL PASS 21 turn to right porch and deliver dynamic=0 touch=0 tilt=34.08 yaw=16.52 pos=X=653.055 Y=193.765 Z=320.436
+[2026.12.21-06.59.02:359][851]LogTemp: Display: COIL PASS 22 held keys blocked and route retained dynamic=0 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:360][854]LogTemp: Display: COIL PASS 22 release and press re-arms dynamic=1 touch=3 tilt=0.59 yaw=0.00 pos=X=0.442 Y=0.000 Z=137.993
+[2026.12.21-06.59.02:380][885]LogTemp: Display: COIL PASS 23 airborne before fuse dynamic=1 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=255.873
+[2026.12.21-06.59.02:383][886]LogTemp: Display: COIL PASS 23 airborne additive impulse dynamic=1 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=299.613
+[2026.12.21-06.59.02:397][917]LogTemp: Display: COIL PASS 24 opposed axes and retained charge dynamic=1 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:399][923]LogTemp: Display: COIL PASS 25 high speed cabinet sweep dynamic=0 touch=0 tilt=-0.00 yaw=0.00 pos=X=910.000 Y=0.000 Z=165.000
+[2026.12.21-06.59.02:413][954]LogTemp: Display: COIL PASS 26 compressed coils dynamic=1 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:415][957]LogTemp: Display: COIL PASS 26 visible extension dynamic=1 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=199.387
+[2026.12.21-06.59.02:420][969]LogTemp: Display: COIL PASS 26 spring returns to rest dynamic=1 touch=0 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=395.933
+[2026.12.21-06.59.02:428][985]LogTemp: Display: COIL PASS 27 slides under impulse while charging dynamic=1 touch=3 tilt=11.80 yaw=-0.00 pos=X=57.329 Y=0.000 Z=135.357
+[2026.12.21-06.59.02:435][  1]LogTemp: Display: COIL PASS 28 slides under impulse while charging dynamic=1 touch=3 tilt=-11.80 yaw=0.00 pos=X=-57.329 Y=0.000 Z=135.357
+[2026.12.21-06.59.02:452][ 42]LogTemp: Display: COIL AIR vx=14.85 vy=14.85 vz=493.00 roll=10.39
+[2026.12.21-06.59.02:452][ 42]LogTemp: Display: COIL PASS 29 air trim pitch roll and planar speed, no lift dynamic=1 touch=0 tilt=10.39 yaw=-0.93 pos=X=2.823 Y=2.823 Z=307.263
+[2026.12.21-06.59.02:460][ 62]LogTemp: Display: COIL PASS 29 air countersteer levels cabinet dynamic=1 touch=0 tilt=0.04 yaw=-0.00 pos=X=2.974 Y=2.974 Z=526.149
+[2026.12.21-06.59.02:482][122]LogTemp: Display: COIL PASS 29 landed on both feet after air trim dynamic=1 touch=3 tilt=-0.00 yaw=-0.00 pos=X=2.970 Y=2.971 Z=138.000
+[2026.12.21-06.59.02:499][163]LogTemp: Display: COIL AIR vx=-14.85 vy=-14.85 vz=493.00 roll=-10.39
+[2026.12.21-06.59.02:499][163]LogTemp: Display: COIL PASS 30 air trim pitch roll and planar speed, no lift dynamic=1 touch=0 tilt=-10.39 yaw=-0.93 pos=X=-2.823 Y=-2.823 Z=307.263
+[2026.12.21-06.59.02:507][183]LogTemp: Display: COIL PASS 30 air countersteer levels cabinet dynamic=1 touch=0 tilt=-0.04 yaw=-0.00 pos=X=-2.974 Y=-2.974 Z=526.149
+[2026.12.21-06.59.02:529][243]LogTemp: Display: COIL PASS 30 landed on both feet after air trim dynamic=1 touch=3 tilt=-0.00 yaw=-0.00 pos=X=-2.970 Y=-2.969 Z=138.000
+[2026.12.21-06.59.02:554][334]LogTemp: Display: COIL PASS 31 freeze clock in run dynamic=1 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:635][634]LogTemp: Display: COIL PASS 31 eleven seconds without a fuse dynamic=1 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:643][664]LogTemp: Display: COIL PASS 31 resume old deadline from frozen balance dynamic=1 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:715][904]LogTemp: Display: COIL PASS 31 one resumed explosion dynamic=1 touch=0 tilt=-0.00 yaw=-0.00 pos=X=-0.000 Y=-0.000 Z=661.483
+[2026.12.21-06.59.02:717][911]LogTemp: Display: COIL PASS 32 F6 through Enhanced Input dynamic=0 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:719][917]LogTemp: Display: COIL PASS 32 start untimed dynamic=1 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:720][919]LogTemp: Display: COIL PASS 32 R retains untimed mode dynamic=0 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:723][925]LogTemp: Display: COIL PASS 32 F6 restored dynamic=0 touch=3 tilt=-0.00 yaw=-0.00 pos=X=0.000 Y=0.000 Z=138.000
+[2026.12.21-06.59.02:734][941]LogTemp: Display: COIL PASS 33 no controls after blast dynamic=1 touch=0 tilt=-0.00 yaw=-0.00 pos=X=-0.000 Y=-0.000 Z=410.147
+[2026.12.21-06.59.02:763][ 17]LogTemp: Display: COIL PASS 34 sustained steering without rollover dynamic=1 touch=0 tilt=0.00 yaw=0.00 pos=X=-0.000 Y=115.396 Z=544.635
+[2026.12.21-06.59.02:781][ 62]LogTemp: Display: COIL PASS 34 skew landing stays dynamic dynamic=1 touch=0 tilt=139.70 yaw=-5.36 pos=X=-3.009 Y=448.919 Z=57.424
+[2026.12.21-06.59.02:790][ 93]LogTemp: Display: COIL PASS 35 no air steering while on cabinet side dynamic=1 touch=0 tilt=90.00 yaw=0.00 pos=X=0.000 Y=0.000 Z=34.000
+[2026.12.21-06.59.02:935][453]LogTemp: Display: COIL PASS 36 three stable launches in untimed mode dynamic=1 touch=3 tilt=-0.00 yaw=0.00 pos=X=0.000 Y=0.008 Z=138.000
+[2026.12.21-06.59.02:937][456]LogTemp: Display: COIL END hz=30 failures=0

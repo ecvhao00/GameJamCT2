@@ -9,7 +9,7 @@ namespace CourierTuning
     inline constexpr double SingleFootScale = .70;
     inline constexpr double ChargeSeconds = .60;
     inline constexpr double BurstSpeed = 780.;
-    inline constexpr double PitchRate = 44.;
+    inline constexpr double PitchRate = 58.;
     inline constexpr double TurnRate = 86.;
     inline constexpr double AirAcceleration = 105.;
     inline constexpr double AirRotation = 83.;

@@ -95,7 +95,12 @@ void ACourier::BeginPlay()
     Rubber->bOverrideFrictionCombineMode=true;
     Rubber->FrictionCombineMode=EFrictionCombineMode::Min;
     Rubber->Restitution=0.02f;
+    Rubber->bOverrideRestitutionCombineMode=true;
+    Rubber->RestitutionCombineMode=EFrictionCombineMode::Min;
     for(auto* Foot:{Feet[0].Get(),Feet[1].Get()}) Foot->SetPhysMaterialOverride(Rubber);
+    Body->BodyInstance.SetOverrideIterationCounts(true);
+    Body->BodyInstance.SetPositionSolverIterationCount(16);
+    Body->BodyInstance.SetVelocitySolverIterationCount(8);
     MakeMachine();
     MakeCourse();
     ResetRun();

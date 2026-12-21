@@ -24,16 +24,21 @@ void ACourier::DriveChecks(float Dt)
 #if WITH_EDITOR
         if(F==30) FAssetCompilingManager::Get().FinishAllCompilation();
 #endif
-        if(F==110 || F==184 || F==199 || F==245 || F==365 || F==1250 || F==1320)
+        static int LaunchedAt=0;
+        if(F==110 || F==200 || (LaunchedAt && F==LaunchedAt+5) || F==380 || F==1250 || F==1320)
             FScreenshotRequest::RequestScreenshot(false);
         Held=0;
-        if(F>140 && F<193)
+        if(F>140 && F<385)
         {
-            Held=Spring;
-            if(F>155) Held|=ForwardLean;
+            if(!LaunchCount && Tilt()<27.)
+            {
+                Held=Spring;
+                if(F>155) Held|=ForwardLean;
+            }
+            else if(!LaunchedAt && LaunchCount) LaunchedAt=F;
         }
         if(F==390 || F==1260) Held=Retry;
-        if(F>400 && F<=1000) Held=Spring|(F>978 ? ForwardLean:0);
+        if(F>400 && F<=1001) Held=Spring|(F>960 ? ForwardLean:0);
         if(F==1270) Held=ToggleClock;
         if(F>1280 && F<1301) Held=TurnRight;
         if(F>1330) FPlatformMisc::RequestExit(false);
@@ -215,7 +220,7 @@ void ACourier::DriveChecks(float Dt)
             break;
         case 12:
             Held=Spring;
-            if(F==3) { Pose({300,105,62},{-90,15,0}); Deadline=Now; }
+            if(F==3) { Pose({240,110,62},{-90,22,0}); Deadline=Now; }
             if(bBlown && !Finished())
             {
                 HighestY=FMath::Max(HighestY,GetActorLocation().Y);
@@ -291,7 +296,7 @@ void ACourier::DriveChecks(float Dt)
             break;
         case 20:
             Held=Spring;
-            if(T>9.65) Held|=ForwardLean;
+            if(T>9.34) Held|=ForwardLean;
             if(!bBlown && F==10*Hz) UE_LOG(LogTemp,Display,TEXT("COIL BURST tilt=%.2f"),Tilt());
             if(T>14.1)
             {
