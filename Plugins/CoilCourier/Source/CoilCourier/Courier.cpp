@@ -3,6 +3,7 @@
 #include "Camera/CameraTypes.h"
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
@@ -10,6 +11,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Sound/SoundBase.h"
 
@@ -26,7 +28,8 @@ ACourier::ACourier()
     SpawnCollisionHandlingMethod=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     Body=CreateDefaultSubobject<UBoxComponent>(TEXT("Cabinet"));
     SetRootComponent(Body);
-    Body->InitBoxExtent(FVector(34,54,82));
+    // Exact new chunky vending cabinet dimensions (72 x 122 x 140 cm, bottom flush on 58 cm springs)
+    Body->InitBoxExtent(FVector(36,61,70));
     Body->SetCollisionProfileName(TEXT("PhysicsActor"));
     Body->SetUseCCD(true);
     Body->SetLinearDamping(0);
@@ -40,6 +43,22 @@ ACourier::ACourier()
         Feet[I]->SetRelativeLocation(Pad(I));
         Feet[I]->SetCollisionProfileName(TEXT("PhysicsActor"));
         Feet[I]->SetGenerateOverlapEvents(false);
+    }
+    // New character Head+Cap & Left/Right Muscular Arm collision primitives (X=0 symmetric for perfect CoM balance!)
+    HeadCol=CreateDefaultSubobject<USphereComponent>(TEXT("HeadCol"));
+    HeadCol->SetupAttachment(Body);
+    HeadCol->InitSphereRadius(33.0f);
+    HeadCol->SetRelativeLocation(FVector(0.0,0.0,106.0));
+    HeadCol->SetCollisionProfileName(TEXT("PhysicsActor"));
+    HeadCol->SetGenerateOverlapEvents(false);
+    for(int I=0;I<2;++I)
+    {
+        ArmCols[I]=CreateDefaultSubobject<UBoxComponent>(I?TEXT("ArmColR"):TEXT("ArmColL"));
+        ArmCols[I]->SetupAttachment(Body);
+        ArmCols[I]->InitBoxExtent(FVector(20.0,21.0,74.0));
+        ArmCols[I]->SetRelativeLocation(FVector(0.0,I?83.0:-83.0,-16.0));
+        ArmCols[I]->SetCollisionProfileName(TEXT("PhysicsActor"));
+        ArmCols[I]->SetGenerateOverlapEvents(false);
     }
 }
 
@@ -98,6 +117,9 @@ void ACourier::BeginPlay()
     Rubber->bOverrideRestitutionCombineMode=true;
     Rubber->RestitutionCombineMode=EFrictionCombineMode::Min;
     for(auto* Foot:{Feet[0].Get(),Feet[1].Get()}) Foot->SetPhysMaterialOverride(Rubber);
+    // Keep heavy vending torso CoM balanced while head & muscular arms collide accurately
+    HeadCol->SetMassScale(NAME_None,0.08f);
+    for(auto* ArmCol:{ArmCols[0].Get(),ArmCols[1].Get()}) ArmCol->SetMassScale(NAME_None,0.08f);
     Body->BodyInstance.SetOverrideIterationCounts(true);
     Body->BodyInstance.SetPositionSolverIterationCount(16);
     Body->BodyInstance.SetVelocitySolverIterationCount(8);
@@ -140,7 +162,13 @@ void ACourier::ResetRun()
         Feet[I]->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
         Feet[I]->SetRelativeLocation(Pad(I));
         Legs[I]->SetVisibility(true,true);
+        ArmCols[I]->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+        ArmCols[I]->SetRelativeLocation(FVector(0.0,I?83.0:-83.0,-16.0));
+        if(ArmMeshes[I]) ArmMeshes[I]->SetVisibility(true,true);
     }
+    HeadCol->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    HeadCol->SetRelativeLocation(FVector(0.0,0.0,106.0));
+    if(HeadMesh) HeadMesh->SetVisibility(true,true);
     Bomb->SetVisibility(true,true);
     bStarted=bCharging=false;
     Charge=ChargeAt=CameraYaw=0;
@@ -255,25 +283,42 @@ void ACourier::Look()
 {
     // Compression follows the moving feet. It never moves or stops the rigid body.
     // Follow-through is visual only. Fire() applies the sole physics impulse.
-    const double Age=GetWorld()->GetTimeSeconds()-ReleasedAt;
-    double Drop=bCharging ? 26.*Charge : 0.;
+    const double Now=GetWorld()->GetTimeSeconds();
+    const double Age=Now-ReleasedAt;
+    double Drop=bCharging ? MaxDrop*Charge : 0.;
     double Reach=0.;
     if(!bBlown && !bCharging && ReleasedAt>=0 && Age<0.32)
     {
         const double Lift=FMath::Clamp(Age/.085,0.,1.);
         const double Return=FMath::Clamp((Age-.085)/.235,0.,1.);
         const double Follow=FMath::Sin(UE_DOUBLE_PI*Return);
-        Drop=26.*Stroke*FMath::Square(1.-Lift) - 5.*Stroke*Follow;
-        Reach=Stroke*(Lift*(1.-Return)) * 28.;
+        Drop=MaxDrop*Stroke*FMath::Square(1.-Lift) - 5.*Stroke*Follow;
+        Reach=Stroke*(Lift*(1.-Return)) * MaxReach;
     }
     Housing->SetRelativeLocation({0,0,-Drop});
     for(int I=0;I<2;++I)
     {
-        Legs[I]->SetRelativeLocation(Pad(I)-FVector(0,0,Reach));
-        const double Length=38.-Drop+Reach;
-        Coils[I]->SetRelativeScale3D({1.+.13*Charge,1.+.13*Charge,Length/38.});
-        Pistons[I]->SetRelativeScale3D({.095,.095,Length/100.});
-        Pistons[I]->SetRelativeLocation({0,0,7.+Length*.5});
+        // Bottom of thick steel coil spring stays anchored at floor (Z=-StartHeight) and stretches down on takeoff!
+        Legs[I]->SetRelativeLocation(FVector(0,Pad(I).Y,-StartHeight-Reach));
+        const double Length=RestSpringLen-Drop+Reach;
+        Coils[I]->SetRelativeScale3D({1.+.15*Charge,1.+.15*Charge,Length/RestSpringLen});
+    }
+    // Pulse ticking bomb collar LEDs (steady mint if untimed, rhythmic red, rapid danger strobe under 3 s!)
+    if(CollarLEDMat && !bBlown)
+    {
+        if(!bClockEnabled)
+        {
+            CollarLEDMat->SetVectorParameterValue(TEXT("Tint"),FLinearColor(0.06f,0.95f,0.62f));
+            CollarLEDMat->SetScalarParameterValue(TEXT("Glow"),1.2f);
+        }
+        else
+        {
+            const double Rem=Remaining();
+            const double Freq=(bStarted && Rem<=3.0)?6.0:1.5;
+            const bool On=!bStarted || (FMath::Fmod(Now*Freq,1.0)<0.55);
+            CollarLEDMat->SetVectorParameterValue(TEXT("Tint"),FLinearColor(1.0f,0.06f,0.04f));
+            CollarLEDMat->SetScalarParameterValue(TEXT("Glow"),On?((bStarted && Rem<=3.0)?4.0f:2.2f):0.18f);
+        }
     }
     if(Touch && GetActorUpVector().Z>.25) CameraYaw=GetActorRotation().Yaw;
 }
@@ -283,7 +328,7 @@ void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)
     const FVector Focus=GetActorLocation();
     const FRotator Orbit(0,CameraYaw-21,0);
     const double Rise=FMath::Clamp(Focus.Z-StartHeight,0.,600.);
-    View.Location=Focus-Orbit.Vector()*615+FVector(0,0,246+Rise*.65);
-    View.Rotation=(Focus+FVector(0,0,6)+Orbit.Vector()*85-View.Location).Rotation();
+    View.Location=Focus-Orbit.Vector()*625+FVector(0,0,252+Rise*.65);
+    View.Rotation=(Focus+FVector(0,0,14)+Orbit.Vector()*85-View.Location).Rotation();
     View.FOV=74;
 }

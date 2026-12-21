@@ -8,6 +8,8 @@
 
 class UBoxComponent;
 class USphereComponent;
+class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
 class UInputMappingContext;
 class USoundBase;
 
@@ -52,8 +54,13 @@ private:
 #endif
     UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Body;
     UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Feet[2];
+    UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> HeadCol;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> ArmCols[2];
     UPROPERTY() TObjectPtr<USceneComponent> Housing;
-    UPROPERTY() TObjectPtr<USceneComponent> Pistons[2];
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> BodyMesh;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> HeadMesh;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmMeshes[2];
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CollarLEDMat;
     UPROPERTY() TObjectPtr<UInputMappingContext> Controls;
     UPROPERTY() TMap<FName,TObjectPtr<USoundBase>> Sounds;
 
@@ -72,9 +79,13 @@ private:
     UPROPERTY() TObjectPtr<USceneComponent> Coils[2];
     UPROPERTY() TObjectPtr<USceneComponent> Bomb;
 
-    static constexpr double Radius=13.0;
-    static constexpr double StartHeight=138.0;
-    static FVector Pad(int I) { return FVector(0,I==0?-33:33,Radius-StartHeight); }
+    static constexpr double Radius=18.0;
+    static constexpr double StartHeight=128.0;
+    static constexpr double FootSpread=31.0;
+    static constexpr double RestSpringLen=58.0;
+    static constexpr double MaxDrop=26.0;
+    static constexpr double MaxReach=40.0;
+    static FVector Pad(int I) { return FVector(0,I==0?-FootSpread:FootSpread,Radius-StartHeight); }
     FVector PadWorld(int I) const { return GetActorTransform().TransformPosition(Pad(I)); }
     uint16 Held=0, Blocked=0, Last=0;
     static constexpr uint8 BothFeet=3;

@@ -3,6 +3,7 @@
 #if !UE_BUILD_SHIPPING
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
@@ -16,10 +17,33 @@ void ACourier::DriveChecks(float Dt)
     static const bool Check=FParse::Param(FCommandLine::Get(),TEXT("CoilCheck"));
     static const bool Photo=FParse::Param(FCommandLine::Get(),TEXT("CoilPhoto"));
     static const bool VistaPhoto=FParse::Param(FCommandLine::Get(),TEXT("CoilVistaPhoto"));
-    if(!Check && !Photo && !VistaPhoto) return;
+    static const bool CharPhoto=FParse::Param(FCommandLine::Get(),TEXT("CoilCharPhoto"));
+    if(!Check && !Photo && !VistaPhoto && !CharPhoto) return;
     static int Step=0,F=0,Bad=0;
     static double Mark=0;
     ++F;
+    if(CharPhoto)
+    {
+#if WITH_EDITOR
+        if(F==25) FAssetCompilingManager::Get().FinishAllCompilation();
+#endif
+        // 4 showcase shots at 60 Hz:
+        // 1) Idle front showcase (F=55)
+        // 2) Full spring compression while charging (F=105)
+        // 3) Mid-air spring extension right after launch (F=113)
+        // 4) Mid-explosion with detached flying Head + Left/Right Muscular Arms + Springs! (F=205)
+        Held=0;
+        if(F==55) FScreenshotRequest::RequestScreenshot(false);
+        if(F>=65 && F<=107) Held=Spring;
+        if(F==106) FScreenshotRequest::RequestScreenshot(false);
+        if(F==113) FScreenshotRequest::RequestScreenshot(false);
+        if(F==150) Held=Retry;
+        if(F==160) Held=Spring;
+        if(F==162) Deadline=GetWorld()->GetTimeSeconds();
+        if(F==184) FScreenshotRequest::RequestScreenshot(false);
+        if(F>195) FPlatformMisc::RequestExit(false);
+        return;
+    }
     if(VistaPhoto)
     {
 #if WITH_EDITOR
@@ -196,15 +220,26 @@ void ACourier::DriveChecks(float Dt)
             if(F==Hz*10+1) Held=0;
             if(F==Hz*10+2)
             {
-                Expect(bBlown && Debris.Num()==2 && !LaunchCount && !Touch && !bCharging &&
+                bool AllFlying=Debris.Num()==5;
+                for(const auto& Part:Debris)
+                {
+                    auto* Prim=Part?Cast<UPrimitiveComponent>(Part->GetRootComponent()):nullptr;
+                    if(!Prim || !Prim->IsSimulatingPhysics() || Prim->GetPhysicsLinearVelocity().Size()<200.)
+                        AllFlying=false;
+                }
+                Expect(bBlown && AllFlying && HeadMesh && !HeadMesh->IsVisible() &&
+                    ArmMeshes[0] && !ArmMeshes[0]->IsVisible() && ArmMeshes[1] && !ArmMeshes[1]->IsVisible() &&
+                    !LaunchCount && !Touch && !bCharging &&
                     Body->GetPhysicsLinearVelocity().Z>750 && Body->GetPhysicsLinearVelocity().Z<790,
-                    TEXT("natural 10 s + space = one burst"));
+                    TEXT("natural 10 s + space = one burst + 5 flying parts"));
                 Held=Retry|Spring;
             }
             if(F>=Hz*10+3)
             {
-                Expect(!bStarted && !bBlown && !Deadline && Debris.IsEmpty() && !Flare && Touch==3,
-                    TEXT("reset after burst"));
+                Expect(!bStarted && !bBlown && !Deadline && Debris.IsEmpty() && !Flare && Touch==3 &&
+                    HeadMesh && HeadMesh->IsVisible() && ArmMeshes[0] && ArmMeshes[0]->IsVisible() &&
+                    ArmMeshes[1] && ArmMeshes[1]->IsVisible(),
+                    TEXT("reset after burst restores head and arms"));
                 Next();
             }
             break;
@@ -225,14 +260,15 @@ void ACourier::DriveChecks(float Dt)
         case 11:
             Held=Spring;
             if(F==3) Deadline=Now;
-            if(F==4 && Debris.Num()==2)
+            if(F==4 && Debris.Num()==5)
             {
                 Debris[0]->SetActorLocation(Goal->GetComponentLocation(),false,nullptr,ETeleportType::TeleportPhysics);
+                Debris[2]->SetActorLocation(Goal->GetComponentLocation(),false,nullptr,ETeleportType::TeleportPhysics);
                 Pickup->SetWorldLocation(GetActorLocation());
             }
             if(F==7)
             {
-                Expect(!Score && !bConsumed && bBlown && Debris.Num()==2 &&
+                Expect(!Score && !bConsumed && bBlown && Debris.Num()==5 &&
                     FVector::Dist(Debris[0]->GetActorLocation(),Goal->GetComponentLocation())<95,TEXT("debris ignored, bonus disabled"));
                 Pickup->SetRelativeLocation({355,0,413});
                 Pose({700,0,150},{0,0,0});
@@ -241,11 +277,11 @@ void ACourier::DriveChecks(float Dt)
             break;
         case 12:
             Held=Spring;
-            if(F==3) { Pose({240,110,62},{-90,22,0}); Deadline=Now; }
+            if(F==3) { Pose({275,118,62},{-90,20,0}); Deadline=Now; }
             if(bBlown && !Finished())
             {
                 HighestY=FMath::Max(HighestY,GetActorLocation().Y);
-                if(Body->GetPhysicsLinearVelocity().Y < -10 && HighestY>140) Reversed=true;
+                if(Body->GetPhysicsLinearVelocity().Y < -10 && HighestY>132) Reversed=true;
             }
             if(T>1.65)
             {
@@ -262,15 +298,16 @@ void ACourier::DriveChecks(float Dt)
             if(F==Hz)
             {
                 const FRotator Angle(-30,0,0);
-                const FVector Start=FVector(0,0,Radius)+Angle.RotateVector({0,0,125});
+                const double ArmLen=StartHeight-Radius;
+                const FVector Start=FVector(0,0,Radius)+Angle.RotateVector({0,0,ArmLen});
                 Pose(Start,Angle);
                 Expect(Charge==1 && Touch==BothFeet,TEXT("30 degrees, fully charged"));
                 Held=0;
             }
             if(F>Hz) Held=0;
-            if(Step==13 && F>Hz+3 && GetActorLocation().Z<=Radius+125*FMath::Cos(UE_DOUBLE_PI/6)+1.0)
+            if(Step==13 && F>Hz+3 && GetActorLocation().Z<=Radius+(StartHeight-Radius)*FMath::Cos(UE_DOUBLE_PI/6)+1.0)
             {
-                const double Range=GetActorLocation().X-62.5;
+                const double Range=GetActorLocation().X-(StartHeight-Radius)*0.5;
                 UE_LOG(LogTemp,Display,TEXT("COIL RANGE hz=%d x=%.2f cm"),Hz,Range);
                 Expect(FMath::Abs(Range-723.9)<25 && bConsumed && LaunchCount==1,TEXT("flight and airborne pickup"));
                 Goal->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -294,7 +331,7 @@ void ACourier::DriveChecks(float Dt)
             if(F==3) Deadline=Now;
             if(F==5)
             {
-                if(Step==17) Pose({0,0,82},{0,0,0});
+                if(Step==17) Pose({0,0,70},{0,0,0});
                 else Pose({0,0,20000},{0,0,0});
             }
             if(T>(Step==17?1.6:5.4))
@@ -353,7 +390,7 @@ void ACourier::DriveChecks(float Dt)
             if(F==16)
             {
                 Expect(bSide && !bStarted && !bCharging && Touch==BothFeet && Remaining()==10 &&
-                    GetActorLocation().Equals({0,0,138},.01),TEXT("held keys blocked and route retained"));
+                    GetActorLocation().Equals({0,0,StartHeight},.01),TEXT("held keys blocked and route retained"));
                 Held=0;
             }
             if(F==19) { Expect(bStarted && Touch==BothFeet && bCharging,TEXT("release and press re-arms")); Next(); }
@@ -402,8 +439,8 @@ void ACourier::DriveChecks(float Dt)
         case 26:
             Held=F<Hz?Spring:0;
             if(F==Hz)
-                Expect(Charge==1 && !LaunchCount && FMath::IsNearlyEqual(Housing->GetRelativeLocation().Z,-26.,.01) &&
-                    FMath::IsNearlyEqual(Coils[0]->GetRelativeScale3D().Z*38.,12.,.01) && Touch==BothFeet,TEXT("compressed coils"));
+                Expect(Charge==1 && !LaunchCount && FMath::IsNearlyEqual(Housing->GetRelativeLocation().Z,-MaxDrop,.01) &&
+                    FMath::IsNearlyEqual(Coils[0]->GetRelativeScale3D().Z*RestSpringLen,RestSpringLen-MaxDrop,.01) && Touch==BothFeet,TEXT("compressed coils"));
             if(F==Hz+Hz/10)
                 Expect(Coils[0]->GetRelativeScale3D().Z>1.45 && !Touch && LaunchCount==1,TEXT("visible extension"));
             if(F==Hz+Hz/2)
@@ -471,7 +508,7 @@ void ACourier::DriveChecks(float Dt)
                     TEXT("resume old deadline from frozen balance"));
             if(F==22*Hz)
             {
-                Expect(bBlown && !Finished() && Debris.Num()==2,TEXT("one resumed explosion"));
+                Expect(bBlown && !Finished() && Debris.Num()==5,TEXT("one resumed explosion"));
                 Next();
             }
             break;
@@ -523,7 +560,7 @@ void ACourier::DriveChecks(float Dt)
             break;
         case 35:
             Held=Spring;
-            if(F==2) { Pose({0,0,34},{-90,0,0}); Held=0; }
+            if(F==2) { Pose({0,0,36},{-90,0,0}); Held=0; }
             if(F>2) Held=TurnRight;
             if(F==Hz)
             {
@@ -543,6 +580,17 @@ void ACourier::DriveChecks(float Dt)
                 Held|=ToggleClock;
             }
             if(F==Hz*12) Next();
+            break;
+        case 37:
+            // Tipped sideways resting on a muscular clay arm: must NOT falsely report Airborne().
+            Held=Spring;
+            if(F==2) { Pose({0,0,104},{0,0,90}); Held=0; }
+            if(F>2) Held=ForwardLean;
+            if(F==Hz)
+            {
+                Expect(!Airborne() && !Touch && GetActorLocation().Z>70,TEXT("no air steering while resting on muscular arm"));
+                Next();
+            }
             break;
         default:
             UE_LOG(LogTemp,Display,TEXT("COIL END hz=%d failures=%d"),Hz,Bad);

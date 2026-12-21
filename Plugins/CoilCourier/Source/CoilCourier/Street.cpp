@@ -3,6 +3,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/StaticMesh.h"
@@ -92,52 +93,58 @@ UBoxComponent* Solid(USceneComponent* Parent,FVector P,FVector Size)
 }
 }
 
+UStaticMeshComponent* CharMesh(USceneComponent* Parent,const TCHAR* AssetName,FVector Loc)
+{
+    auto* Comp=NewObject<UStaticMeshComponent>(Parent->GetOwner());
+    Comp->SetupAttachment(Parent);
+    Comp->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,
+        *FString::Printf(TEXT("/CoilCourier/Character/Meshes/%s.%s"),AssetName,AssetName)));
+    Comp->SetRelativeLocation(Loc);
+    Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Comp->SetGenerateOverlapEvents(false);
+    Comp->SetCanEverAffectNavigation(false);
+    Comp->SetCastShadow(true);
+    Comp->RegisterComponent();
+    return Comp;
+}
+
 void ACourier::MakeMachine()
 {
     using namespace Street;
     Housing=Node(this,Body,FVector::ZeroVector);
-    auto* Cab=Shape(Housing,{0,0,0},{68,108,164},Red);
-    ApplyMat(Cab,TEXT("MI_K_ToyRed"));
-    Shape(Housing,{0,0,78},{71,111,9},Cream);
-    Shape(Housing,{0,0,-78},{71,111,9},Ink);
-    // The dispenser faces the camera. The striped upper lip points downrange.
-    Shape(Housing,{-35,0,30},{4,93,79},Cream);
-    Shape(Housing,{-38,0,30},{3,86,68},Navy);
-    for(int J=0;J<3;++J)
+
+    // 1. Chunky Square-ish Vending Cabinet + 18 Cans (5K Character Core, facing -X toward camera!)
+    BodyMesh=CharMesh(Housing,TEXT("SM_Courier_Body"),FVector::ZeroVector);
+
+    // 2. Bishoujo Head + Bob Hair + Red Pizza Delivery Cap (raised +3.5 cm for Bomb Collar, tilted -11 deg toward camera so eyes shine under visor!)
+    HeadMesh=CharMesh(Housing,TEXT("SM_Courier_Head"),FVector(-2.0,0.0,104.0));
+    HeadMesh->SetRelativeRotation(FRotator(-11.0,0.0,0.0));
+
+    // 3. Left (-Y) & Right (+Y) Sculpted Clay-Gray Muscular Arms
+    ArmMeshes[0]=CharMesh(Housing,TEXT("SM_Courier_ArmL"),FVector(-2.0,-81.0,-11.0));
+    ArmMeshes[1]=CharMesh(Housing,TEXT("SM_Courier_ArmR"),FVector(-2.0, 81.0,-11.0));
+
+    // 4. Ticking Bomb Collar wrapped snugly around the neck right between roof (+70) and chin (+74)!
+    Bomb=Node(this,Housing,FVector(-2.0,0.0,73.5));
+    Shape(Bomb,{0,0,0},{26,26,7.5},Ink,{},TEXT("Cylinder"),0.18f);
+    Shape(Bomb,{0,0,0},{11,29,5.5},Gold,{},TEXT("Cube"),0.25f);
+    Shape(Bomb,{-13,0,0},{6,16,6.5},Ink,{},TEXT("Cube"),0.18f);
+    auto* LedL=Ball(Bomb,{-16,-4.5,0},{4.2,4.2,4.2},Red);
+    auto* LedR=Ball(Bomb,{-16, 4.5,0},{4.2,4.2,4.2},Red);
+    if(auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/CoilCourier/M_Paint.M_Paint")))
     {
-        for(int K=0;K<6;++K)
-        {
-            uint32 C[]={Mint,Gold,Red,Glass,Cream,Gold};
-            Shape(Housing,{-40.,K*13.-32.5,J*21.+13},{9,9,15},C[(J+K)%6],{},TEXT("Cylinder"));
-            Shape(Housing,{-40.,K*13.-32.5,J*21.+15},{9.4,9.4,3},Cream,{},TEXT("Cylinder"));
-        }
-        Shape(Housing,{-41,0,21.*J+3},{6,84,3},Cream);
+        CollarLEDMat=UMaterialInstanceDynamic::Create(Paint,this);
+        CollarLEDMat->SetVectorParameterValue(TEXT("Tint"),Color(Red));
+        CollarLEDMat->SetScalarParameterValue(TEXT("Glow"),2.2f);
+        LedL->SetMaterial(0,CollarLEDMat);
+        LedR->SetMaterial(0,CollarLEDMat);
     }
-    Shape(Housing,{-36,-31,-25},{5,24,27},Ink);
-    Shape(Housing,{-39,-31,-19},{3,15,7},Mint);
-    Shape(Housing,{-36,6,-54},{6,70,22},Ink);
-    Shape(Housing,{-40,6,-47},{4,64,5},Navy);
-    for(int Sign:{-1,1})
-    {
-        Shape(Housing,{0,Sign*54.,11},{32,3,32},Cream,{45,0,0});
-        Shape(Housing,{0,Sign*56.,11},{15,3,15},Red,{45,0,0});
-        Shape(Housing,{24,Sign*50.,87},{11,9,12},Gold);
-    }
-    Bomb=Node(this,Housing,{0,0,101});
-    Ball(Bomb,{0,0,0},{44,44,44},Ink);
-    Shape(Bomb,{0,0,21},{16,16,10},Gold);
-    Shape(Bomb,{0,0,32},{5,5,14},Ink);
-    Ball(Bomb,{0,0,40},{11,11,11},Red);
-    Shape(Bomb,{-21,0,2},{4,28,9},Red);
+
+    // 5. Two Thick 6.5-Turn Bare-Steel Coil Spring Legs (pivot at bottom Z=0 -> scales smoothly on charge/jump!)
     for(int I=0;I<2;++I)
     {
-        Legs[I]=Node(this,Body,Pad(I));
-        Ball(Legs[I],{0,0,0},{39,39,26},Ink);
-        Shape(Legs[I],{0,0,6},{39,39,5},Mint,{},TEXT("Cylinder"));
-        Pistons[I]=Shape(Legs[I],{0,0,24},{10,10,39},Navy,{},TEXT("Cylinder"));
-        Coils[I]=Node(this,Legs[I],{0,0,7});
-        Helix(Coils[I]);
-        Shape(Housing,{0,Pad(I).Y,-81},{37,37,5},Gold,{},TEXT("Cylinder"));
+        Legs[I]=Node(this,Body,FVector(0,Pad(I).Y,-StartHeight));
+        Coils[I]=CharMesh(Legs[I],TEXT("SM_Courier_Spring"),FVector::ZeroVector);
     }
 }
 
@@ -362,25 +369,73 @@ void ACourier::ApplyVista()
 void ACourier::Scatter()
 {
     using namespace Street;
+    const FVector BaseVel=Body->GetPhysicsLinearVelocity();
+    const FVector Fwd=GetActorForwardVector();
+    const FVector Right=GetActorRightVector();
+    const FVector Up=GetActorUpVector();
+
+    auto SetupDebrisCol=[](UPrimitiveComponent* Prim)
+    {
+        Prim->SetCollisionProfileName(TEXT("PhysicsActor"));
+        Prim->SetCollisionResponseToChannel(ECC_PhysicsBody,ECR_Ignore);
+        Prim->SetCollisionResponseToChannel(ECC_Visibility,ECR_Ignore);
+        Prim->SetCollisionResponseToChannel(ECC_WorldDynamic,ECR_Ignore);
+        Prim->SetGenerateOverlapEvents(false);
+    };
+
+    // 0, 1: Two Detached Thick Steel Coil Springs flying outward-downward!
     for(int I=0;I<2;++I)
     {
         auto* Part=GetWorld()->SpawnActor<AActor>();
-        auto* Base=Node<UBoxComponent>(Part,nullptr,PadWorld(I));
-        Base->SetBoxExtent({16,16,24});
-        Base->SetCollisionProfileName(TEXT("PhysicsActor"));
-        Base->SetCollisionResponseToChannel(ECC_PhysicsBody,ECR_Ignore);
-        Base->SetCollisionResponseToChannel(ECC_Visibility,ECR_Ignore);
-        Base->SetGenerateOverlapEvents(false);
+        const FVector SpringOrigin=Legs[I]->GetComponentLocation();
+        const FVector Center=SpringOrigin+Up*(RestSpringLen*0.5);
+        auto* Base=Node<UBoxComponent>(Part,nullptr,Center);
+        Base->SetBoxExtent({22,22,29});
+        SetupDebrisCol(Base);
         Base->SetWorldRotation(GetActorQuat());
-        Helix(Node(Part,Base,{0,0,-17}));
-        Ball(Base,{0,0,-17},{39,39,17},Ink);
+        CharMesh(Base,TEXT("SM_Courier_Spring"),FVector(0,0,-RestSpringLen*0.5));
         Base->SetSimulatePhysics(true);
-        Base->SetPhysicsLinearVelocity(Body->GetPhysicsLinearVelocity()+FVector(-145,I?260:-260,340));
-        Base->SetPhysicsAngularVelocityInDegrees({420,310,120});
+        Base->SetPhysicsLinearVelocity(BaseVel+Fwd*(-155.)+Right*(I?280.:-280.)+Up*320.);
+        Base->SetPhysicsAngularVelocityInDegrees({440.,I?320.:-320.,140.});
         Debris.Add(Part);
     }
+
+    // 2: Detached Bishoujo Head + Red Pizza Delivery Cap blasting SKYWARD & tumbling!
+    if(HeadMesh)
+    {
+        auto* Part=GetWorld()->SpawnActor<AActor>();
+        auto* Base=Node<USphereComponent>(Part,nullptr,HeadMesh->GetComponentLocation());
+        Base->InitSphereRadius(30.f);
+        SetupDebrisCol(Base);
+        Base->SetWorldRotation(HeadMesh->GetComponentQuat());
+        CharMesh(Base,TEXT("SM_Courier_Head"),FVector::ZeroVector);
+        Base->SetSimulatePhysics(true);
+        Base->SetPhysicsLinearVelocity(BaseVel+Up*590.+Fwd*(-185.)+Right*95.);
+        Base->SetPhysicsAngularVelocityInDegrees({360.,-540.,280.});
+        Debris.Add(Part);
+    }
+
+    // 3, 4: Detached Left & Right Clay-Gray Muscular Arms blasting violently OUTWARD!
+    for(int I=0;I<2;++I)
+    {
+        if(!ArmMeshes[I]) continue;
+        const double Sign=I?1.:-1.;
+        auto* Part=GetWorld()->SpawnActor<AActor>();
+        auto* Base=Node<UBoxComponent>(Part,nullptr,ArmMeshes[I]->GetComponentLocation());
+        Base->SetBoxExtent({20,20,72});
+        SetupDebrisCol(Base);
+        Base->SetWorldRotation(ArmMeshes[I]->GetComponentQuat());
+        CharMesh(Base,I?TEXT("SM_Courier_ArmR"):TEXT("SM_Courier_ArmL"),FVector::ZeroVector);
+        Base->SetSimulatePhysics(true);
+        Base->SetPhysicsLinearVelocity(BaseVel+Right*(Sign*430.)+Up*(360.+I*35.)+Fwd*(-95.));
+        Base->SetPhysicsAngularVelocityInDegrees({Sign*390.,-Sign*260.,Sign*480.});
+        Debris.Add(Part);
+    }
+
+    // Explosion fireball & comic star rays bursting right from the Bomb Collar!
     Flare=GetWorld()->SpawnActor<AActor>();
-    auto* Boom=Node(Flare,nullptr,GetActorLocation());
+    const FVector BurstPos=Bomb?Bomb->GetComponentLocation():GetActorLocation();
+    auto* Boom=Node(Flare,nullptr,BurstPos);
     Ball(Boom,{0,0,0},{215,215,215},Gold);
     for(int I=0;I<12;++I)
     {

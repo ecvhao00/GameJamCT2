@@ -2,6 +2,7 @@
 #include "CourierTuning.h"
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 
 // Display rounding is intentionally kept out of the arbitration below.
@@ -42,7 +43,13 @@ void ACourier::Detonate(double Now)
         Feet[I]->UnWeldFromParent();
         Feet[I]->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Legs[I]->SetVisibility(false,true);
+        ArmCols[I]->UnWeldFromParent();
+        ArmCols[I]->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        if(ArmMeshes[I]) ArmMeshes[I]->SetVisibility(false,true);
     }
+    HeadCol->UnWeldFromParent();
+    HeadCol->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    if(HeadMesh) HeadMesh->SetVisibility(false,true);
     Bomb->SetVisibility(false,true);
     Body->SetPhysicsLinearVelocity(Velocity);
     Body->SetPhysicsAngularVelocityInRadians(Spin);

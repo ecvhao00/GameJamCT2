@@ -7,10 +7,13 @@
 
 void ACourier::StartPhysics()
 {
-    // The spheres are shapes on a single rigid body. No world constraints.
+    // Feet, head, and muscular arms weld into one rigid assembly until detonation blows them off.
     Body->SetSimulatePhysics(true);
     for(auto& Foot:Feet)
         if(!Foot->IsWelded()) Foot->WeldTo(Body);
+    if(HeadCol && !HeadCol->IsWelded()) HeadCol->WeldTo(Body);
+    for(auto& ArmCol:ArmCols)
+        if(ArmCol && !ArmCol->IsWelded()) ArmCol->WeldTo(Body);
     Body->WakeAllRigidBodies();
 }
 
@@ -36,10 +39,16 @@ void ACourier::SteerGround(float Dt,int Lean,int Turn)
 
 bool ACourier::Airborne() const
 {
-    // A tipped cabinet lying on the course is not airborne just because both
-    // feet are clear. The porch stage has a single flat floor at world Z=0.
-    return bStarted && !bBlown && !Finished() && !Touch &&
-        Body->IsSimulatingPhysics() && Body->Bounds.GetBox().Min.Z>1.;
+    // A tipped cabinet lying on its side, muscular arm, or head is not airborne just because
+    // both spring feet are clear. The porch stage has a single flat floor at world Z=0.
+    if(!bStarted || bBlown || Finished() || Touch || !Body->IsSimulatingPhysics()) return false;
+    double MinZ=Body->Bounds.GetBox().Min.Z;
+    if(HeadCol && HeadCol->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)
+        MinZ=FMath::Min(MinZ,HeadCol->Bounds.GetBox().Min.Z);
+    for(int I=0;I<2;++I)
+        if(ArmCols[I] && ArmCols[I]->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)
+            MinZ=FMath::Min(MinZ,ArmCols[I]->Bounds.GetBox().Min.Z);
+    return MinZ>1.;
 }
 
 void ACourier::SteerAir(float Dt,int Lean,int Side)
