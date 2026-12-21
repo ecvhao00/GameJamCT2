@@ -13,28 +13,17 @@
 #include "Materials/MaterialInterface.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 
+#include "Street.h"
+
 namespace Street
 {
-constexpr uint32 Ink=0x17243F, Navy=0x213455, Blue=0x2471BC, Mint=0x21F7BB, Cream=0xFFF4D7;
-constexpr uint32 Red=0xF44335, Gold=0xFFB522, Teal=0x168688, Glass=0x7FDFF1;
 FLinearColor Color(uint32 C)
 {
     return FLinearColor::FromSRGBColor(FColor(C>>16,(C>>8)&255,C&255));
 }
 
-template<typename T=USceneComponent>
-T* Node(AActor* Owner,USceneComponent* Parent,FVector P)
-{
-    T* C=NewObject<T>(Owner);
-    if(Parent) C->SetupAttachment(Parent);
-    else Owner->SetRootComponent(C);
-    C->SetRelativeLocation(P);
-    C->RegisterComponent();
-    return C;
-}
-
 UStaticMeshComponent* Shape(USceneComponent* Parent,FVector P,FVector Size,uint32 C,
-    FRotator R=FRotator::ZeroRotator,const TCHAR* Kind=TEXT("Cube"),float Glow=0.32f)
+    FRotator R,const TCHAR* Kind,float Glow)
 {
     auto* S=NewObject<UStaticMeshComponent>(Parent->GetOwner());
     S->SetupAttachment(Parent);
@@ -155,8 +144,44 @@ void ACourier::MakeCourse()
     Course=GetWorld()->SpawnActor<AActor>();
     auto* Root=Node(Course,nullptr,FVector::ZeroVector);
     Root->SetWorldRotation(FRotator(0,bSide?30:0,0));
+    Rings.Reset();
+    Surfaces.Reset();
+    CourseMaterials.Reset();
+    Wall=Floor=nullptr;
+    RoadMesh=HouseWallMesh=nullptr;
+    for(int I=0; I<2; ++I) SidewalkMeshes[I]=RoofMeshes[I]=nullptr;
+    if(Stage) MakeStage(Root);
+    else MakePractice(Root);
+
+    // Non-colliding Kitsch Vista Backdrop StaticMesh attached to Course (rotates with T!)
+    VistaMesh=NewObject<UStaticMeshComponent>(Course);
+    VistaMesh->SetupAttachment(Root);
+    VistaMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    VistaMesh->SetGenerateOverlapEvents(false);
+    VistaMesh->SetCanEverAffectNavigation(false);
+    VistaMesh->SetCastShadow(true);
+    VistaMesh->RegisterComponent();
+
+    // Unlit 360-degree Gradient SkyDome + Glowing Sun Disc
+    SkyDome=NewObject<UStaticMeshComponent>(Course);
+    SkyDome->SetupAttachment(Root);
+    SkyDome->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+    SkyDome->SetRelativeScale3D(FVector(4500.0));
+    SkyDome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    SkyDome->SetGenerateOverlapEvents(false);
+    SkyDome->SetCanEverAffectNavigation(false);
+    SkyDome->SetCastShadow(false);
+    SkyDome->RegisterComponent();
+
+    ApplyVista();
+}
+
+void ACourier::MakePractice(USceneComponent* Root)
+{
+    using namespace Street;
     // Exact invisible gameplay floor collider (42m x 32m, untouched for Check.cmd physics)
     Floor=Solid(Root,{0,0,-25},{4200,3200,50});
+    Surfaces.Add(Floor);
     // Compact visual boulevard road (-10m..+13.5m) so lakeside/desert vistas open right past the house
     RoadMesh=Shape(Root,{175,0,-4},{2350,635,8},0x597193);
     for(int S:{-1,1})
@@ -176,7 +201,8 @@ void ACourier::MakeCourse()
     Goal->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     Goal->SetCollisionResponseToAllChannels(ECR_Overlap);
     Goal->SetGenerateOverlapEvents(false);
-    Pickup=Node<UBoxComponent>(Course,Root,{355,0,413});
+    auto* Pickup=Node<UBoxComponent>(Course,Root,{355,0,413});
+    Rings.Add(Pickup);
     Pickup->SetBoxExtent({35,47,56});
     Pickup->SetCollisionObjectType(ECC_WorldDynamic);
     Pickup->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -227,28 +253,6 @@ void ACourier::MakeCourse()
     Shape(Root,{1020,222,610},{87,85,19},Cream);
     for(int I=-5;I<=5;++I)
         Shape(Root,{794,I*21.,342},{97,21,13},I%2?Red:Cream,{14,0,0});
-
-    // Non-colliding Kitsch Vista Backdrop StaticMesh attached to Course (rotates with T!)
-    VistaMesh=NewObject<UStaticMeshComponent>(Course);
-    VistaMesh->SetupAttachment(Root);
-    VistaMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    VistaMesh->SetGenerateOverlapEvents(false);
-    VistaMesh->SetCanEverAffectNavigation(false);
-    VistaMesh->SetCastShadow(true);
-    VistaMesh->RegisterComponent();
-
-    // Unlit 360-degree Gradient SkyDome + Glowing Sun Disc
-    SkyDome=NewObject<UStaticMeshComponent>(Course);
-    SkyDome->SetupAttachment(Root);
-    SkyDome->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
-    SkyDome->SetRelativeScale3D(FVector(4500.0));
-    SkyDome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    SkyDome->SetGenerateOverlapEvents(false);
-    SkyDome->SetCanEverAffectNavigation(false);
-    SkyDome->SetCastShadow(false);
-    SkyDome->RegisterComponent();
-
-    ApplyVista();
 }
 
 void ACourier::ApplyVista()
@@ -296,6 +300,8 @@ void ACourier::ApplyVista()
     if(auto* SM=LoadObject<UStaticMesh>(nullptr,T.MeshPath))
         VistaMesh->SetStaticMesh(SM);
 
+    // Keep painted terrain from the practice backdrop below the playable gaps.
+    VistaMesh->SetRelativeLocation(Stage ? FVector(0,0,Stage<=3?-185.:-605.) : FVector::ZeroVector);
     ApplyMat(RoadMesh,T.RoadMat);
     ApplyMat(SidewalkMeshes[0],TEXT("MI_K_SidewalkCity"));
     ApplyMat(SidewalkMeshes[1],TEXT("MI_K_SidewalkCity"));

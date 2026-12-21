@@ -236,10 +236,10 @@ void ACourier::DriveChecks(float Dt)
             if(F==3)
             {
                 Expect(FMath::IsNearlyEqual(Deadline-Now+2*Dt,10.,.001),TEXT("ten second clock"));
-                Pickup->SetWorldLocation(GetActorLocation());
+                Rings[0]->SetWorldLocation(GetActorLocation());
                 Deadline=Now;
             }
-            if(F==4) Expect(!bBlown && bConsumed && FMath::IsNearlyEqual(Deadline-Now+Dt,2.,.001),
+            if(F==4) Expect(!bBlown && Collected[0] && FMath::IsNearlyEqual(Deadline-Now+Dt,2.,.001),
                 TEXT("pickup wins tie"));
             if(F==8)
             {
@@ -248,9 +248,9 @@ void ACourier::DriveChecks(float Dt)
             }
             if(F>=9)
             {
-                Expect(!bStarted && !bCharging && Charge==0 && !bConsumed && Deadline==0 && Pickup->GetVisibleFlag() && Pickup->GetChildComponent(0)->IsVisible(),
+                Expect(!bStarted && !bCharging && Charge==0 && !Collected[0] && Deadline==0 && Rings[0]->GetVisibleFlag() && Rings[0]->GetChildComponent(0)->IsVisible(),
                     TEXT("reset charge with buttons still down"));
-                Pickup->SetRelativeLocation({355,0,413});
+                Rings[0]->SetRelativeLocation({355,0,413});
                 Next();
             }
             break;
@@ -304,13 +304,13 @@ void ACourier::DriveChecks(float Dt)
             {
                 Debris[0]->SetActorLocation(Goal->GetComponentLocation(),false,nullptr,ETeleportType::TeleportPhysics);
                 Debris[2]->SetActorLocation(Goal->GetComponentLocation(),false,nullptr,ETeleportType::TeleportPhysics);
-                Pickup->SetWorldLocation(GetActorLocation());
+                Rings[0]->SetWorldLocation(GetActorLocation());
             }
             if(F==7)
             {
-                Expect(!Score.Total() && !bConsumed && bBlown && Debris.Num()==5 &&
+                Expect(!Score.Total() && !Collected[0] && bBlown && Debris.Num()==5 &&
                     FVector::Dist(Debris[0]->GetActorLocation(),Goal->GetComponentLocation())<95,TEXT("debris ignored, bonus disabled"));
-                Pickup->SetRelativeLocation({355,0,413});
+                Rings[0]->SetRelativeLocation({355,0,413});
                 Pose({700,0,150},{0,0,0});
             }
             if(F==11) { Expect(Score.Base==700 && Awards==1,TEXT("burst delivery")); Next(); }
@@ -350,7 +350,7 @@ void ACourier::DriveChecks(float Dt)
                 const double Range=GetActorLocation().X-(StartHeight-Radius)*0.5;
                 UE_LOG(LogTemp,Display,TEXT("COIL RANGE hz=%d x=%.2f cm flight=%.3f s"),Hz,Range,Now-ReleasedAt);
                 const double Expected=FMath::Square(CourierTuning::FullLaunch)*FMath::Sin(UE_DOUBLE_PI/3)/-GetWorld()->GetGravityZ();
-                Expect(FMath::Abs(Range-Expected)<25 && bConsumed && LaunchCount==1,TEXT("flight and airborne pickup"));
+                Expect(FMath::Abs(Range-Expected)<25 && Collected[0] && LaunchCount==1,TEXT("flight and airborne pickup"));
                 Goal->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
                 Next();
             }
@@ -397,7 +397,7 @@ void ACourier::DriveChecks(float Dt)
             break;
         case 20:
             Held=Spring;
-            // Stage 1 permits a hands-off delivery after the cabinet falls forward.
+            // The flat practice course permits a hands-off delivery after the cabinet falls forward.
             if(F==Hz || F==9*Hz)
                 UE_LOG(LogTemp,Display,TEXT("COIL START t=%.2f tilt=%.3f x=%.3f"),T,Tilt(),GetActorLocation().X);
             if(F==10*Hz)
@@ -410,7 +410,7 @@ void ACourier::DriveChecks(float Dt)
                 UE_LOG(LogTemp,Display,TEXT("COIL SCORE burst total=%d remaining=%.3f elapsed=%.3f speed=%.2f"),
                     Score.Total(),Score.SecondsLeft,Score.Elapsed,Score.ArrivalSpeed);
                 Expect(Score.Base==700 && !LaunchCount && !Score.TimeLeft && Score.Duration==50 &&
-                    !Flips && Awards==1,TEXT("stage one lying burst delivery from controls"));
+                    !Flips && Awards==1,TEXT("practice lying burst delivery from controls"));
                 Next();
             }
             break;
@@ -868,11 +868,11 @@ void ACourier::DriveChecks(float Dt)
         case 51:
             Held=Spring;
             if(F<=2*Hz || F>3*Hz) Held|=SlowMotion;
-            if(F==Hz) Pickup->SetWorldLocation(CabinetCenter());
-            if(F==Hz+1) Pickup->SetRelativeLocation({355,0,413});
+            if(F==Hz) Rings[0]->SetWorldLocation(CabinetCenter());
+            if(F==Hz+1) Rings[0]->SetRelativeLocation({355,0,413});
             if(F==2*Hz+1) Held|=ToggleClock;
             if(F==2*Hz+2)
-                Expect(!bSlow && !bClockEnabled && bConsumed && FMath::IsNearlyEqual(SlowSecondsLeft,4.,.001),
+                Expect(!bSlow && !bClockEnabled && Collected[0] && FMath::IsNearlyEqual(SlowSecondsLeft,4.,.001),
                     TEXT("two seconds spent and no slow refill from pickup or F6"));
             if(F==3*Hz+1)
                 Expect(!bSlow && FMath::IsNearlyEqual(SlowSecondsLeft,4.,.001),
@@ -902,7 +902,9 @@ void ACourier::DriveChecks(float Dt)
             }
             break;
         default:
-            UE_LOG(LogTemp,Display,TEXT("COIL END hz=%d failures=%d"),Hz,Bad);
+            const int32 CampaignBad=RunStageChecks(Dt);
+            if(CampaignBad<0) return;
+            UE_LOG(LogTemp,Display,TEXT("COIL END hz=%d failures=%d"),Hz,Bad+CampaignBad);
             FPlatformMisc::RequestExit(false);
             break;
     }

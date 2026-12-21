@@ -12,6 +12,7 @@ class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UInputMappingContext;
 class USoundBase;
+class UPhysicalMaterial;
 
 UCLASS()
 class COILCOURIER_API ACourierMode : public AGameModeBase
@@ -32,7 +33,8 @@ public:
 enum ECourierButton : uint16
 {
     ForwardLean=1, BackLean=2, TurnLeft=4, TurnRight=8,
-    Spring=16, Retry=32, ChangeRoute=64, ToggleClock=128, ChangeVista=256, SlowMotion=512
+    Spring=16, Retry=32, ChangeRoute=64, ToggleClock=128, ChangeVista=256, SlowMotion=512,
+    Advance=1024, Practice=2048
 };
 
 struct FCourierScore
@@ -58,6 +60,8 @@ private:
     friend class ACourierHUD;
 #if !UE_BUILD_SHIPPING
     void DriveChecks(float Dt);
+    void CheckStages(float Dt);
+    int32 RunStageChecks(float Dt);
 #endif
     UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Body;
     UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Feet[2];
@@ -72,6 +76,8 @@ private:
     UPROPERTY() TMap<FName,TObjectPtr<USoundBase>> Sounds;
 
     UPROPERTY() TObjectPtr<AActor> Course;
+    UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Surfaces;
+    UPROPERTY() TArray<TObjectPtr<UPhysicalMaterial>> CourseMaterials;
     UPROPERTY() TObjectPtr<UPrimitiveComponent> Floor;
     UPROPERTY() TObjectPtr<UPrimitiveComponent> Wall;
     UPROPERTY() TObjectPtr<UBoxComponent> Goal;
@@ -103,7 +109,13 @@ private:
     bool bClockEnabled=true;
     double FrozenTime=10;
     bool bCharging=false, bStarted=false, bSide=false;
-    int32 Vista=0;
+    // Stage 0 is the original flat practice course.
+    int32 Stage=1, PendingStage=INDEX_NONE, Vista=0;
+    double TakeoffZ=0.;
+    void RequestStage(int32 Number) { PendingStage=Number; }
+    void SelectStage(int32 Number);
+    void MakePractice(USceneComponent* Root);
+    void MakeStage(USceneComponent* Root);
     int32 LaunchCount=0;
     FVector Previous=FVector::ZeroVector;
     FVector CabinetCenter() const { return Housing->GetComponentLocation(); }
@@ -128,11 +140,12 @@ private:
     void UpdatePads();
     void Fire();
     void Move(float Dt, double Now, uint16 Down, uint16 Press, uint16 Release);
-    UPROPERTY() TObjectPtr<UBoxComponent> Pickup;
+    UPROPERTY() TArray<TObjectPtr<UBoxComponent>> Rings;
+    TArray<bool> Collected;
     UPROPERTY() TArray<TObjectPtr<AActor>> Debris;
     UPROPERTY() TObjectPtr<AActor> Flare;
     double Deadline=0, BurstAt=0, Rest=0, BonusUntil=0;
-    bool bBlown=false, bConsumed=false;
+    bool bBlown=false;
     FCourierScore Score;
     int32 LastBeep=4, Awards=0;
     FString Failure;

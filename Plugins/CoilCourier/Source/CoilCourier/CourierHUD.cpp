@@ -1,4 +1,5 @@
 #include "Courier.h"
+#include "StageData.h"
 #include "CourierTuning.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -8,6 +9,10 @@
 void ACourierHUD::DrawHUD()
 {
     Super::DrawHUD();
+#if !UE_BUILD_SHIPPING
+    static const bool Overview=FParse::Param(FCommandLine::Get(),TEXT("CoilOverview"));
+    if(Overview) return;
+#endif
     ACourier* P=Cast<ACourier>(GetOwningPawn());
     if(!P || !P->Goal || !Canvas) return;
     float W=Canvas->SizeX,H=Canvas->SizeY,U=FMath::Min(W/1280,H/720);
@@ -20,6 +25,7 @@ void ACourierHUD::DrawHUD()
         GetTextSize(S,A,B,Font,Scale*U);
         DrawText(S,C,W/2+X*U-A/2,Y*U-B/2,Font,Scale*U);
     };
+    const Stages::FStage* Course=P->Stage ? &Stages::Layouts[P->Stage-1] : nullptr;
     const float Bottom=H/U;
     const auto Red=FLinearColor(1.f,.16f,.07f);
     constexpr float FlipY=193.f;
@@ -93,7 +99,19 @@ void ACourierHUD::DrawHUD()
     }
     Box(-463,25,308,54,Ink);
     Box(-614,25,6,54,Mint);
-    Label(P->bSide?TEXT("02   /   오른쪽 30°"):TEXT("01   /   정면 7 m"),-463,52,1.2f,White);
+    if(Course)
+    {
+        Label(FString::Printf(TEXT("STAGE %02d   /   %s"),P->Stage,Course->Title),
+            -463,52,P->Stage==10?.84f:.99f,White);
+        if(!P->Finished() && !P->bBlown)
+        {
+            int32 Count=0;
+            for(bool Taken:P->Collected) Count+=Taken;
+            Box(-463,166,308,38,Ink);
+            Label(FString::Printf(TEXT("시간 링   %d / %d     ·     +2초"),Count,P->Rings.Num()),-463,185,.98f,Mint);
+        }
+    }
+    else Label(P->bSide?TEXT("연습   /   오른쪽 30°"):TEXT("연습   /   정면 7 m"),-463,52,1.2f,White);
     Box(480,25,270,54,Ink);
     const double Angle=FMath::Abs(P->Tilt())<0.05?0.:P->Tilt();
     Label(FString::Printf(TEXT("기울기  %.1f°"),Angle),480,52,1.26f,White);
@@ -130,8 +148,9 @@ void ACourierHUD::DrawHUD()
             Row(4,FString::Printf(TEXT("도착 속력  %.2f m/s"),S.ArrivalSpeed*.01),S.Speed);
         }
         else Label(FString(TEXT("배달 실패  /  "))+P->Failure,0,63,1.6f,Red);
-        Box(0,Bottom-96,380,62,Ink);
-        Label(TEXT("R 키로 다시 도전"),0,Bottom-65,1.23f,White);
+        Box(0,Bottom-96,Course && P->Score.Base ? 580 : 380,62,Ink);
+        Label(Course && P->Score.Base ? (P->Stage==10 ? TEXT("마지막 배달 완료!    Enter   처음부터    ·    R   다시 도전")
+            : TEXT("Enter   다음 스테이지    ·    R   다시 도전")) : TEXT("R 키로 다시 도전"),0,Bottom-65,1.1f,White);
         return;
     }
     Box(0,Bottom-92,696,67,Ink);
@@ -149,7 +168,7 @@ void ACourierHUD::DrawHUD()
     if(!P->bStarted)
     {
         Box(0,Bottom-165,668,63,Ink);
-        Label(TEXT("WASD 또는 Space로 출발"),0,Bottom-146,1.21f,Mint);
+        Label(Course?Course->Hint:TEXT("WASD 또는 Space로 출발"),0,Bottom-146,1.12f,Mint);
         Label(TEXT("A/D 회전    ·    W/S 기울이기    ·    Space 충전 후 놓기"),0,Bottom-117,.93f,White);
     }
     if(P->Airborne())
@@ -160,7 +179,7 @@ void ACourierHUD::DrawHUD()
     else if(P->bStarted && !P->Finished() && !P->bBlown)
     {
         Box(0,Bottom-151,572,47,Ink);
-        if(!P->Touch) Label(P->bClockEnabled ? TEXT("누워서 폭발 배달을 노려보세요!")
+        if(!P->Touch) Label(P->bClockEnabled ? (Course ? TEXT("폭발하면 몸통만 날아갑니다") : TEXT("누워서 폭발 배달을 노려보세요!"))
             : TEXT("F6으로 시간을 켜서 폭발 배달에 도전하세요"),0,Bottom-128,1.05f,Gold);
         else if(P->Touch!=ACourier::BothFeet)
             Label(TEXT("한 발 접지    ·    발사 속력 70%"),0,Bottom-128,1.05f,Gold);
@@ -175,7 +194,8 @@ void ACourierHUD::DrawHUD()
     Label(TEXT("R   재시작"),-529,Bottom-55,1.05f,White);
     if(!P->bStarted)
     {
-        Box(520,Bottom-79,189,47,Ink);
-        Label(TEXT("T   코스 전환"),520,Bottom-55,1.05f,White);
+        Box(495,Bottom-92,238,67,Ink);
+        Label(Course?TEXT("T   다음  ·  1~0   선택"):TEXT("T   연습 코스 전환"),495,Bottom-70,.98f,White);
+        Label(Course?TEXT("C   연습장"):TEXT("C   캠페인"),495,Bottom-45,.92f,Mint);
     }
 }

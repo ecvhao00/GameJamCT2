@@ -102,11 +102,20 @@ void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Relea
     TArray<FHitResult> Hits;
     GetWorld()->SweepMultiByObjectType(Hits,Previous,Here,GetActorQuat(),
         FCollisionObjectQueryParams(ECC_WorldDynamic),Cabinet,Query);
-    bool bBonus=false;
+    // Process contacts in travel order. A pickup on the deadline still saves the run.
+    Hits.StableSort([](const FHitResult& A,const FHitResult& B){ return A.Time<B.Time; });
     for(const auto& Hit: Hits)
     {
         if(Hit.GetComponent()==Goal) { Finish(bBlown?700:1000,TEXT("")); return; }
-        if(Hit.GetComponent()==Pickup) bBonus=true;
+        if(bBlown) continue;
+        const int32 Index=Rings.IndexOfByKey(Hit.GetComponent());
+        if(Index==INDEX_NONE || Collected[Index]) continue;
+        Collected[Index]=true;
+        Rings[Index]->SetVisibility(false,true);
+        if(bClockEnabled) Deadline+=2.;
+        else FrozenTime+=2.;
+        BonusUntil=Now+1.;
+        Sound(TEXT("Bonus"));
     }
     if(Here.Z < -210)
     {
@@ -115,15 +124,6 @@ void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Relea
     }
     if(!bBlown)
     {
-        if(bBonus && !bConsumed)
-        {
-            bConsumed=true;
-            Pickup->SetVisibility(false,true);
-            if(bClockEnabled) Deadline+=2.;
-            else FrozenTime+=2.;
-            BonusUntil=Now+1.;
-            Sound(TEXT("Bonus"));
-        }
         if(bClockEnabled)
         {
             if(Now>=Deadline) { Detonate(Now); return; }

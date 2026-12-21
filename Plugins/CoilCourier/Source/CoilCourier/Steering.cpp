@@ -39,16 +39,22 @@ void ACourier::SteerGround(float Dt,int Lean,int Turn)
 
 bool ACourier::Airborne() const
 {
-    // A tipped cabinet lying on its side, muscular arm, or head is not airborne just because
-    // both spring feet are clear. The porch stage has a single flat floor at world Z=0.
     if(!bStarted || bBlown || Finished() || Touch || !Body->IsSimulatingPhysics()) return false;
-    double MinZ=Body->Bounds.GetBox().Min.Z;
-    if(HeadCol && HeadCol->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)
-        MinZ=FMath::Min(MinZ,HeadCol->Bounds.GetBox().Min.Z);
-    for(int I=0;I<2;++I)
-        if(ArmCols[I] && ArmCols[I]->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)
-            MinZ=FMath::Min(MinZ,ArmCols[I]->Bounds.GetBox().Min.Z);
-    return MinZ>1.;
+    // Check the actual oriented shapes, including contact on roofs or below the start.
+    // Avoid welded assembly bounds, which include the feet and empty space.
+    auto Supported=[this](const UPrimitiveComponent* Part,FCollisionShape Shape)
+    {
+        const FVector P=Part->GetComponentLocation();
+        FHitResult Hit;
+        return GetWorld()->SweepSingleByChannel(Hit,P+FVector(0,0,3),P-FVector(0,0,1.5),
+            Part->GetComponentQuat(),ECC_Visibility,Shape,FCollisionQueryParams(NAME_None,false,this))
+            && Hit.ImpactNormal.Z>.6;
+    };
+    if(Supported(Body,FCollisionShape::MakeBox(Body->GetScaledBoxExtent())) ||
+       Supported(HeadCol,FCollisionShape::MakeSphere(HeadCol->GetScaledSphereRadius()))) return false;
+    for(const auto& Arm:ArmCols)
+        if(Supported(Arm,FCollisionShape::MakeBox(Arm->GetScaledBoxExtent()))) return false;
+    return true;
 }
 
 double ACourier::HeadingYaw() const

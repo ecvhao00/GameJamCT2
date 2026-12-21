@@ -72,7 +72,7 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
     PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
     Controls=NewObject<UInputMappingContext>(this);
     const FKey Keys[]={EKeys::W,EKeys::S,
-        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6,EKeys::V,EKeys::LeftShift};
+        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6,EKeys::V,EKeys::LeftShift,EKeys::Enter,EKeys::C};
     for(int32 I=0;I<UE_ARRAY_COUNT(Keys);++I)
     {
         auto* Action=NewObject<UInputAction>(Controls);
@@ -81,6 +81,15 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
         Enhanced->BindAction(Action,ETriggerEvent::Started,this,&ACourier::Button,1<<I,true);
         Enhanced->BindAction(Action,ETriggerEvent::Completed,this,&ACourier::Button,1<<I,false);
         Enhanced->BindAction(Action,ETriggerEvent::Canceled,this,&ACourier::Button,1<<I,false);
+    }
+    const FKey Digits[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,
+        EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
+    for(int32 I=0; I<UE_ARRAY_COUNT(Digits); ++I)
+    {
+        auto* Action=NewObject<UInputAction>(Controls);
+        Action->ValueType=EInputActionValueType::Boolean;
+        Controls->MapKey(Action,Digits[I]);
+        Enhanced->BindAction(Action,ETriggerEvent::Started,this,&ACourier::RequestStage,I+1);
     }
     System->AddMappingContext(Controls,10);
 }
@@ -125,6 +134,11 @@ void ACourier::BeginPlay()
     Body->BodyInstance.SetPositionSolverIterationCount(16);
     Body->BodyInstance.SetVelocitySolverIterationCount(8);
     MakeMachine();
+#if !UE_BUILD_SHIPPING
+    // Preserve the original two training layouts and their fixed-delta regression suite.
+    for(const TCHAR* Mode:{TEXT("CoilCheck"),TEXT("CoilPhoto"),TEXT("CoilVistaPhoto"),TEXT("CoilCharPhoto")})
+        if(FParse::Param(FCommandLine::Get(),Mode)) Stage=0;
+#endif
     MakeCourse();
     ResetRun();
 }
@@ -159,13 +173,15 @@ void ACourier::ResetRun()
     Debris.Reset();
     if(IsValid(Flare)) Flare->Destroy();
     Flare=nullptr;
-    bBlown=bConsumed=false;
+    bBlown=false;
+    TakeoffZ=0.;
+    Collected.Init(false,Rings.Num());
     Failure.Reset();
     Deadline=BurstAt=Rest=BonusUntil=0;
     Score={};
     Awards=0;
     LastBeep=4;
-    Pickup->SetVisibility(true,true);
+    for(const auto& Ring : Rings) Ring->SetVisibility(true,true);
     if(Body->IsSimulatingPhysics())
     {
         Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
@@ -204,9 +220,10 @@ void ACourier::UpdatePads()
         FHitResult Hit;
         if(GetWorld()->LineTraceSingleByChannel(Hit,P+FVector::UpVector*4,
             P-FVector::UpVector*(Radius+2.2),ECC_Visibility,FCollisionQueryParams(NAME_None,false,this))
-            && Hit.GetComponent()==Floor && Hit.ImpactNormal.Z>0.99)
+            && Surfaces.Contains(Hit.GetComponent()) && Hit.ImpactNormal.Z>.85)
         {
             Touch|=1<<I;
+            TakeoffZ=Hit.ImpactPoint.Z;
         }
     }
 }
@@ -250,16 +267,33 @@ void ACourier::Move(float Dt,double Now,uint16 Down,uint16 Press,uint16 Release)
     else if(Airborne()) SteerAir(Dt,Lean,Turn);
 }
 
+void ACourier::SelectStage(int32 Number)
+{
+    Stage=FMath::Clamp(Number,0,10);
+    PendingStage=INDEX_NONE;
+    bSide=false;
+    MakeCourse();
+    ResetRun();
+}
+
 void ACourier::Tick(float Dt)
 {
     Super::Tick(Dt);
 #if !UE_BUILD_SHIPPING
     DriveChecks(Dt);
+    CheckStages(Dt);
 #endif
     const double Now=GetWorld()->GetTimeSeconds();
     Blocked&=Held;
     const uint16 Down=Held&~Blocked, Press=Down&~Last, Release=Last&~Down;
     Last=Down;
+    if(PendingStage!=INDEX_NONE) { SelectStage(PendingStage); return; }
+    if(Press&Practice) { SelectStage(Stage?0:1); return; }
+    if(Stage && ((!bStarted && (Press&ChangeRoute)) || (Score.Base && (Press&Advance))))
+    {
+        SelectStage(Stage%10+1);
+        return;
+    }
     if((Press&ToggleClock) && !bBlown && !Finished()) ToggleTimer(Now);
     if(Press&ChangeVista)
     {
@@ -356,10 +390,36 @@ void ACourier::Look()
 
 void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)
 {
+#if !UE_BUILD_SHIPPING
+    static const bool Overview=FParse::Param(FCommandLine::Get(),TEXT("CoilOverview"));
+    if(Overview && Stage && Goal)
+    {
+        const FVector Center=Goal->GetComponentLocation()*.5;
+        const double Dist=FMath::Max(1400.,Goal->GetComponentLocation().Size2D()+850.);
+        View.Location=Center+FVector(-.24,.56,.77)*Dist;
+        View.Rotation=(Center-View.Location).Rotation();
+        View.FOV=70;
+        return;
+    }
+#endif
     const FVector Focus=GetActorLocation();
     const FRotator Orbit(0,CameraYaw-21,0);
-    const double Rise=FMath::Clamp(Focus.Z-StartHeight,0.,600.);
+    const double Rise=FMath::Clamp(Focus.Z-StartHeight-TakeoffZ,0.,600.);
     View.Location=Focus-Orbit.Vector()*625+FVector(0,0,252+Rise*.65);
+    if(Stage)
+    {
+        // Raise the trailing camera over walls and archways without changing input yaw.
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(StageCamera),false,this);
+        const FVector Target=Focus+FVector(0,0,25);
+        const FVector Arm=View.Location-Target;
+        for(int Angle=0; Angle<=80; Angle+=10)
+        {
+            const FRotator Pitch(FMath::Min(86.,Arm.Rotation().Pitch+Angle),Orbit.Yaw+180,0);
+            View.Location=Target+Pitch.Vector()*Arm.Size();
+            if(!GetWorld()->SweepTestByChannel(Target,View.Location,FQuat::Identity,ECC_Camera,
+                FCollisionShape::MakeSphere(14),Query)) break;
+        }
+    }
     View.Rotation=(Focus+FVector(0,0,14)+Orbit.Vector()*85-View.Location).Rotation();
     View.FOV=74;
 }
