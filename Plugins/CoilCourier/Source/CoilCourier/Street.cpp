@@ -265,22 +265,22 @@ void ACourier::ApplyVista()
         {
             TEXT("/CoilCourier/Vistas/Meshes/SM_Vista_City.SM_Vista_City"),
             TEXT("MI_K_RoadCity"), TEXT("MI_K_HouseClayCity"), TEXT("MI_K_ToyRoof"),
-            0xDAF0FF, 0x5BB2F5, 0x1664C8, 0xFFFCEB, 0xB8E0FC, 0xFFF8EB, 0xC6E4FF, 0x628099,
-            FVector(-0.48,-0.55,0.68), 0.55f, 3.8f, 1.35f, 0.0045f, 4500.f, 0.68f
+            0xDAF0FF, 0x5BB2F5, 0x1664C8, 0xFFFCEB, 0xB8E0FC, 0xFFF8EB, 0xB8DCFA, 0x526E85,
+            FVector(-0.48,-0.55,0.68), 0.55f, 3.4f, 0.90f, 0.0040f, 4500.f, 0.65f
         },
         // 1: Forest & Lake Morning (Golden low morning sun over alpine lake, shiny plastic pines vs granite/wood)
         {
             TEXT("/CoilCourier/Vistas/Meshes/SM_Vista_Forest.SM_Vista_Forest"),
             TEXT("MI_K_RoadForest"), TEXT("MI_K_HouseClayFor"), TEXT("MI_K_ToyRoof"),
-            0xFFF0CF, 0x82CEF2, 0x327FD6, 0xFFE8A4, 0xD8EFF5, 0xFFEBBE, 0xD6EEFA, 0x4E757A,
-            FVector(0.83,0.48,0.28), 1.15f, 3.6f, 1.75f, 0.0075f, 3200.f, 0.72f
+            0xFFF0CF, 0x82CEF2, 0x327FD6, 0xFFE8A4, 0xD2ECF4, 0xFFEBBE, 0xC6E4F2, 0x3F6168,
+            FVector(0.83,0.48,0.28), 1.15f, 3.3f, 1.05f, 0.0065f, 3600.f, 0.68f
         },
         // 2: Desert Sunset (Fiery golden-amber sunset, cracked desert mud vs glazed ceramic cacti & clay mesas)
         {
             TEXT("/CoilCourier/Vistas/Meshes/SM_Vista_Desert.SM_Vista_Desert"),
             TEXT("MI_K_RoadDesert"), TEXT("MI_K_HouseClayDes"), TEXT("MI_K_ToyRoofDes"),
-            0xFFCB70, 0xE86A44, 0x2B2F70, 0xFFE694, 0xF29F68, 0xFFB466, 0xFFBC8A, 0x7A4834,
-            FVector(0.915,-0.34,0.20), 1.45f, 4.2f, 1.85f, 0.0068f, 3600.f, 0.74f
+            0xFFCB70, 0xE86A44, 0x2B2F70, 0xFFE694, 0xEE9860, 0xFFB466, 0xD89A74, 0x623B2B,
+            FVector(0.915,-0.34,0.20), 1.45f, 3.6f, 1.05f, 0.0055f, 4000.f, 0.70f
         },
     };
 
