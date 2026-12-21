@@ -72,7 +72,7 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
     PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
     Controls=NewObject<UInputMappingContext>(this);
     const FKey Keys[]={EKeys::W,EKeys::S,
-        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6,EKeys::V,EKeys::LeftShift,EKeys::Enter,EKeys::C};
+        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6,EKeys::V,EKeys::LeftShift,EKeys::Enter,EKeys::C,EKeys::Tab};
     for(int32 I=0;I<UE_ARRAY_COUNT(Keys);++I)
     {
         auto* Action=NewObject<UInputAction>(Controls);
@@ -390,18 +390,21 @@ void ACourier::Look()
 
 void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)
 {
+    bool Map=(Held&ViewMap)!=0;
 #if !UE_BUILD_SHIPPING
     static const bool Overview=FParse::Param(FCommandLine::Get(),TEXT("CoilOverview"));
-    if(Overview && Stage && Goal)
+    Map|=Overview;
+#endif
+    if(Map && Stage && Goal)
     {
-        const FVector Center=Goal->GetComponentLocation()*.5;
+        const FVector Center=Goal->GetComponentLocation()*.5+FVector(70,Stage==3?-120.:0.,90);
         const double Dist=FMath::Max(1400.,Goal->GetComponentLocation().Size2D()+850.);
-        View.Location=Center+FVector(-.24,.56,.77)*Dist;
+        const FVector Offset=Stage==2 ? FVector(-.55,-.20,.87) : FVector(-.24,.53,.83);
+        View.Location=Center+Offset*Dist;
         View.Rotation=(Center-View.Location).Rotation();
         View.FOV=70;
         return;
     }
-#endif
     const FVector Focus=GetActorLocation();
     const FRotator Orbit(0,CameraYaw-21,0);
     const double Rise=FMath::Clamp(Focus.Z-StartHeight-TakeoffZ,0.,600.);

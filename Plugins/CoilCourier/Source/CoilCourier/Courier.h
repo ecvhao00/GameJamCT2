@@ -34,7 +34,7 @@ enum ECourierButton : uint16
 {
     ForwardLean=1, BackLean=2, TurnLeft=4, TurnRight=8,
     Spring=16, Retry=32, ChangeRoute=64, ToggleClock=128, ChangeVista=256, SlowMotion=512,
-    Advance=1024, Practice=2048
+    Advance=1024, Practice=2048, ViewMap=4096
 };
 
 struct FCourierScore

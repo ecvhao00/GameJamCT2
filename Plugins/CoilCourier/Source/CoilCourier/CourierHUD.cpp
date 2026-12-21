@@ -27,6 +27,18 @@ void ACourierHUD::DrawHUD()
     };
     const Stages::FStage* Course=P->Stage ? &Stages::Layouts[P->Stage-1] : nullptr;
     const float Bottom=H/U;
+    if(Course && (P->Held&ViewMap))
+    {
+        Box(0,20,512,47,Ink);
+        Label(FString::Printf(TEXT("STAGE %02d   /   %s"),P->Stage,Course->Title),0,43,1.16f,Mint);
+        Box(0,Bottom-82,672,59,Ink);
+        Label(Course->Hint,0,Bottom-63,1.03f,White);
+        const FString Status=P->bStarted && !P->Finished() && P->bClockEnabled
+            ? FString::Printf(TEXT("남은 시간  %.1f초     ·     Tab 떼기   돌아가기"),P->Remaining())
+            : FString(TEXT("Tab 떼기   돌아가기"));
+        Label(Status,0,Bottom-37,.95f,Gold);
+        return;
+    }
     const auto Red=FLinearColor(1.f,.16f,.07f);
     constexpr float FlipY=193.f;
     const bool ShowFlips=P->Flips || P->Airborne();
@@ -115,13 +127,16 @@ void ACourierHUD::DrawHUD()
     Box(480,25,270,54,Ink);
     const double Angle=FMath::Abs(P->Tilt())<0.05?0.:P->Tilt();
     Label(FString::Printf(TEXT("기울기  %.1f°"),Angle),480,52,1.26f,White);
-    if(P->bSide && !P->Finished())
+    if((P->bSide || (Course && P->Stage>1)) && !P->Finished())
     {
         const double Yaw=FRotator::NormalizeAxis(P->CameraYaw);
         const float Y=ShowFlips ? FlipY+49 : FlipY;
         Box(480,Y,270,40,Ink);
-        Label(FString::Printf(TEXT("방향  %.1f°  /  30°"),Yaw),480,Y+20,1.f,
-            FMath::Abs(Yaw-30)<6?Mint:White);
+        if(Course)
+            Label(FString::Printf(TEXT("방향  %+.1f°"),Yaw),480,Y+20,1.f,White);
+        else
+            Label(FString::Printf(TEXT("방향  %.1f°  /  30°"),Yaw),480,Y+20,1.f,
+                FMath::Abs(Yaw-30)<6?Mint:White);
     }
     if(P->Finished())
     {
@@ -196,6 +211,6 @@ void ACourierHUD::DrawHUD()
     {
         Box(495,Bottom-92,238,67,Ink);
         Label(Course?TEXT("T   다음  ·  1~0   선택"):TEXT("T   연습 코스 전환"),495,Bottom-70,.98f,White);
-        Label(Course?TEXT("C   연습장"):TEXT("C   캠페인"),495,Bottom-45,.92f,Mint);
+        Label(Course?TEXT("Tab   지도   ·   C   연습장"):TEXT("C   캠페인"),495,Bottom-45,.92f,Mint);
     }
 }

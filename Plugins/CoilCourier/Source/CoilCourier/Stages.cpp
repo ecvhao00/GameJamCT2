@@ -14,7 +14,7 @@ namespace Stages
 using namespace Street;
 
 // Blender and the FBX importer disagree on +Y. Mirror only the artwork.
-// Keep all interactive geometry in the right-handed design drawings' numeric coordinates.
+// Keep interactive geometry in the coordinates from the layout.
 static UStaticMeshComponent* Model(USceneComponent* Parent,const TCHAR* Name,FVector P,
     FVector Scale=FVector::OneVector,FRotator Rotation=FRotator::ZeroRotator)
 {
@@ -103,7 +103,7 @@ static void Streetscape(USceneComponent* Root,int32 Number)
         {
             for(int I=0;I<4;++I)
             {
-                const FVector P(320.+667*I,Side*(920.+180*(I%2)),-245.);
+                const FVector P(320.+667*I,Side*(1280.+275*(I%2)),-245.);
                 const double S=.78+.17*((I+Side+2)%3);
                 Model(Root,TEXT("Forest_SteppingStone"),P,{2.8,2.5,1});
                 Model(Root,TEXT("Forest_ToyPine"),P+FVector(0,0,132),FVector(S));
@@ -117,9 +117,9 @@ static void Streetscape(USceneComponent* Root,int32 Number)
         for(int I=0; I<4; ++I)
             for(int S:{-1,1})
             {
-                const FVector P(250.+I*840,S*1250.+(I%2)*140-180,-535.);
-                const double H=2.5+(I%3)*.75;
-                Model(Root,TEXT("Desert_MesaPlatform"),P,{1.7,1.4,H});
+                const FVector P(250.+I*840,S*1630.+(I%2)*290-180,-535.);
+                const double H=2.25+(I%3)*1.4;
+                Model(Root,TEXT("Desert_MesaPlatform"),P,{1.25,1.2,H});
                 Model(Root,TEXT("Desert_CeramicCactus"),P+FVector(0,0,H*140.),FVector(1.4));
             }
     }
@@ -168,6 +168,43 @@ static void Platform(USceneComponent* Root,int32 Number,const FPart& Part)
     {
         const double H=FMath::Max(140.,P.Z);
         Model(Root,TEXT("Desert_MesaPlatform"),P-FVector(0,0,H),{Size.X/420,Size.Y/400,H/140});
+    }
+}
+
+// Recess visual supports inside the platform silhouette.
+static void Supports(USceneComponent* Root,int32 Number,const FPart& Part)
+{
+    const FVector D=Part.Size;
+    const FVector Top=Part.Center+FVector(0,0,D.Z*.5);
+    if(Number<=3 || (Part.Type!=Ground && Part.Type!=Ice && Part.Type!=Ramp)) return;
+    if(Number==4)
+    {
+        const FVector P(Top.X,Top.Y,-319);
+        Shape(Root,P,{D.X-16,D.Y-16,634},0xB57258);
+        for(int I=0; I<5; ++I)
+            Shape(Root,P+FVector(0,0,98.*I-167),{D.X-6,D.Y-6,12},0x7F5047);
+    }
+    else if(Number<=7)
+    {
+        if(D.X<=190 || (Number==7 && (Top.Z==100 || Top.Z==280)))
+            Model(Root,TEXT("Forest_SteppingStone"),{Top.X,Top.Y,-245},{D.X/225.,D.Y/225.,1.72});
+        else
+            for(int X:{-1,1})
+                for(int Y:{-1,1})
+                {
+                    const double H=Top.Z+200.;
+                    Shape(Root,{Top.X+D.X*.37*X,Top.Y+D.Y*.36*Y,Top.Z-40.-H/2},{28,28,H},0x784733);
+                }
+    }
+    else
+        Model(Root,TEXT("Desert_MesaPlatform"),{Top.X,Top.Y,-547},{D.X/506.,D.Y/480.,3.25});
+    // Short landing marks on the playable islands, never on the scenery.
+    if(Part.Type!=Ground || Top.X<270 || Top.X>=Layouts[Number-1].Door.X) return;
+    for(int I:{-1,1})
+    {
+        const FVector P=Top+FVector(0,I*(D.Y*.5-32.),3.);
+        Shape(Root,P,{D.X*.29,8,2},Cream);
+        Shape(Root,P-FVector(0,I*11.,0),{D.X*.17,6,2},Gold);
     }
 }
 
@@ -257,6 +294,7 @@ void ACourier::MakeStage(USceneComponent* Root)
         if(Part.Type==Ground || Part.Type==Grip || Part.Type==Ice || Part.Type==Ramp)
             Surfaces.Add(Box);
         Dress(Root,Stage,Part);
+        Supports(Root,Stage,Part);
     }
     Gate(Root,Stage);
     Streetscape(Root,Stage);
