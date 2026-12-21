@@ -359,6 +359,8 @@ void ACourier::MakeStage(USceneComponent* Root)
         Box->SetPhysMaterialOverride(Mat);
         if(Part.Type==Ground || Part.Type==Grip || Part.Type==Ice || Part.Type==Ramp)
             Surfaces.Add(Box);
+        if(Part.Type==Rebound)
+            ReboundSurfaces.Add(Box);
         Dress(Root,Stage,Part);
         Supports(Root,Stage,Part);
     }

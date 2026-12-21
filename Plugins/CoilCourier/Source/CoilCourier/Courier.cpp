@@ -1,9 +1,11 @@
 #include "Courier.h"
 #include "CourierTuning.h"
 #include "Camera/CameraTypes.h"
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
@@ -97,6 +99,8 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
 void ACourier::EndPlay(const EEndPlayReason::Type Reason)
 {
     SetSlowMotion(false);
+    if(BgmComp) { BgmComp->Stop(); BgmComp=nullptr; }
+    if(ChargeComp) { ChargeComp->Stop(); ChargeComp=nullptr; }
     if(auto* PC=Cast<APlayerController>(GetController()))
     {
         if(auto* System=ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
@@ -114,8 +118,15 @@ void ACourier::Button(int32 Flag, bool bPressed)
 void ACourier::BeginPlay()
 {
     Super::BeginPlay();
-    for(const TCHAR* Key:{TEXT("Latch"),TEXT("Launch"),TEXT("Full"),TEXT("Beep"),
-        TEXT("Burst"),TEXT("Bonus"),TEXT("Delivered"),TEXT("Chime")})
+    for(const TCHAR* Key:{
+        TEXT("Latch"),TEXT("Launch"),TEXT("Full"),TEXT("Beep"),
+        TEXT("Burst"),TEXT("Bonus"),TEXT("Delivered"),TEXT("Chime"),
+        TEXT("BGM_City"),TEXT("BGM_Forest"),TEXT("BGM_Desert"),TEXT("BGM_Result"),
+        TEXT("SpringCharge"),TEXT("Flip"),TEXT("BubblePop"),TEXT("SlowIn"),TEXT("SlowOut"),
+        TEXT("ReboundHit"),TEXT("BodyThud"),
+        TEXT("UI_Success"),TEXT("UI_ToneSlide"),TEXT("UI_ToneBounce"),TEXT("UI_TypeTick"),
+        TEXT("UI_RowDone"),TEXT("UI_TotalLoom"),TEXT("UI_TotalSlam"),TEXT("UI_IllustSwoosh"),
+        TEXT("UI_ButtonPop"),TEXT("UI_WipeIn"),TEXT("UI_WipeOut"),TEXT("Fail_Stinger")})
     {
         Sounds.Add(FName(Key),LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/CoilCourier/Audio/%s.%s"),Key,Key)));
     }
@@ -143,15 +154,131 @@ void ACourier::BeginPlay()
     ResetRun();
 }
 
-void ACourier::Sound(FName Name)
+bool ACourier::UseAudio() const
 {
-    if(auto* S=Sounds.FindRef(Name).Get()) UGameplayStatics::PlaySound2D(this,S,0.65f);
+    static const bool bNoSound=FParse::Param(FCommandLine::Get(),TEXT("nosound"));
+    return !bNoSound && GEngine && GEngine->UseSound();
+}
+
+void ACourier::Sound(FName Name,float Volume,float Pitch)
+{
+    if(!UseAudio()) return;
+    if(auto* S=Sounds.FindRef(Name).Get()) UGameplayStatics::PlaySound2D(this,S,Volume,Pitch);
+}
+
+void ACourier::PlayBgm(FName TrackName,float FadeTime)
+{
+    if(!UseAudio()) return;
+    if(TrackName==CurrentBgmName && BgmComp && BgmComp->IsPlaying()) return;
+    if(BgmComp && BgmComp->IsPlaying())
+        BgmComp->FadeOut(FadeTime,0.f);
+    BgmComp=nullptr;
+    CurrentBgmName=NAME_None;
+    if(auto* S=Sounds.FindRef(TrackName).Get())
+    {
+        if(auto* Comp=UGameplayStatics::SpawnSound2D(this,S,CurrentBgmVol,CurrentBgmPitch,0.f,nullptr,false,true))
+        {
+            Comp->bIsUISound=true;
+            Comp->FadeIn(FadeTime,CurrentBgmVol);
+            BgmComp=Comp;
+            CurrentBgmName=TrackName;
+        }
+    }
+}
+
+void ACourier::UpdateAudio(float Dt,double Now,double RealNow)
+{
+    if(!UseAudio()) return;
+    const float RealDt=FMath::Clamp(float(GetWorld()->GetTime().GetDeltaRealTimeSeconds()),0.001f,0.1f);
+
+    // 1. Smooth BGM pitch (slow-mo dip) & volume ducking (splash / failure / result)
+    const float TargetPitch=bSlow ? 0.62f : 1.0f;
+    float TargetVol=0.28f;
+    if(Finished() && Score.Base==0) TargetVol=0.09f;
+    else if(Finished() && Score.Base>0 && CurrentBgmName!=TEXT("BGM_Result")) TargetVol=0.11f;
+    else if(CurrentBgmName==TEXT("BGM_Result")) TargetVol=0.25f;
+    else if(bSlow) TargetVol=0.20f;
+
+    const float Alpha=1.f-FMath::Exp(-10.f*RealDt);
+    CurrentBgmPitch=FMath::Lerp(CurrentBgmPitch,TargetPitch,Alpha);
+    CurrentBgmVol=FMath::Lerp(CurrentBgmVol,TargetVol,Alpha);
+    if(BgmComp && BgmComp->IsPlaying())
+    {
+        BgmComp->SetPitchMultiplier(CurrentBgmPitch);
+        BgmComp->SetVolumeMultiplier(CurrentBgmVol);
+    }
+
+    // 2. Continuous pitch-rising coiled spring charge loop
+    const bool bShouldCharge=bCharging && !bBlown && !Finished() && WipeState==EWipeState::None;
+    if(bShouldCharge)
+    {
+        if(!ChargeComp || !ChargeComp->IsPlaying())
+        {
+            if(auto* S=Sounds.FindRef(TEXT("SpringCharge")).Get())
+            {
+                ChargeComp=UGameplayStatics::SpawnSound2D(this,S,0.16f,0.84f,0.f,nullptr,false,false);
+                if(ChargeComp) ChargeComp->bIsUISound=true;
+            }
+        }
+        if(ChargeComp)
+        {
+            ChargeComp->SetPitchMultiplier(0.84f+0.72f*float(Charge));
+            ChargeComp->SetVolumeMultiplier(0.16f+0.34f*float(Charge));
+        }
+    }
+    else if(ChargeComp && ChargeComp->IsPlaying())
+    {
+        ChargeComp->Stop();
+    }
+
+    // 3. Physics-inert collision impact SFX (Rebound pinball bounce vs vending cabinet thud)
+    if(bStarted && !Finished() && WipeState==EWipeState::None && Body->IsSimulatingPhysics())
+    {
+        const FVector CurVel=Body->GetPhysicsLinearVelocity();
+        const FVector Expected=LastBodyVel+FVector(0.,0.,GetWorld()->GetGravityZ()*Dt);
+        const double Impulse=(CurVel-Expected).Size();
+        if(!bTakingOff && Now-ReleasedAt>0.10 && Now-BurstAt>0.12 && RealNow-LastImpactSfxReal>0.16 && Impulse>220.)
+        {
+            bool bHitRebound=false;
+            const FVector Here=CabinetCenter();
+            for(const auto& RComp : ReboundSurfaces)
+            {
+                if(!IsValid(RComp)) continue;
+                FVector Closest=FVector::ZeroVector;
+                const float Dist=RComp->GetClosestPointOnCollision(Here,Closest);
+                if(Dist>=0.f && Dist<95.f) { bHitRebound=true; break; }
+            }
+            if(bHitRebound)
+            {
+                Sound(TEXT("ReboundHit"),FMath::Clamp(float(Impulse/520.),0.42f,0.85f),FMath::RandRange(0.95f,1.08f));
+                LastImpactSfxReal=RealNow;
+            }
+            else if(!Touch || Impulse>340.)
+            {
+                Sound(TEXT("BodyThud"),FMath::Clamp(float(Impulse/650.),0.32f,0.70f),FMath::RandRange(0.88f,1.06f));
+                LastImpactSfxReal=RealNow;
+            }
+        }
+        LastBodyVel=CurVel;
+    }
+    else
+    {
+        LastBodyVel=FVector::ZeroVector;
+    }
 }
 
 void ACourier::SetSlowMotion(bool bEnable)
 {
     if(bSlow==bEnable) return;
-    if(bEnable) NormalDilation=UGameplayStatics::GetGlobalTimeDilation(this);
+    if(bEnable)
+    {
+        NormalDilation=UGameplayStatics::GetGlobalTimeDilation(this);
+        Sound(TEXT("SlowIn"),0.55f,1.f);
+    }
+    else if(!Finished() && WipeState==EWipeState::None)
+    {
+        Sound(TEXT("SlowOut"),0.46f,1.f);
+    }
     UGameplayStatics::SetGlobalTimeDilation(this,
         bEnable ? NormalDilation*CourierTuning::SlowFactor : NormalDilation);
     bSlow=bEnable;
@@ -160,6 +287,8 @@ void ACourier::SetSlowMotion(bool bEnable)
 void ACourier::ResetRun()
 {
     SetSlowMotion(false);
+    if(ChargeComp && ChargeComp->IsPlaying()) ChargeComp->Stop();
+    LastBodyVel=FVector::ZeroVector;
     SlowSecondsLeft=CourierTuning::SlowBudgetSeconds;
     LastLean=Flips=0;
     LeanHeld=FlipDegrees=StartedAt=0.;
@@ -210,6 +339,7 @@ void ACourier::ResetRun()
     Blocked=Held;
     UpdatePads();
     Look();
+    PlayBgm(Vista==0 ? TEXT("BGM_City") : Vista==1 ? TEXT("BGM_Forest") : TEXT("BGM_Desert"),0.28f);
 }
 
 void ACourier::UpdatePads()
@@ -242,10 +372,13 @@ void ACourier::Fire()
     bTakingOff=bTrackingJump=true;
     LastFlightRotation=GetActorQuat();
     FlipDegrees=0.;
+    const float LaunchVol=Pair ? 0.68f : 0.56f;
+    const float LaunchPitch=Pair ? (0.88f+0.24f*float(Charge)) : (0.72f+0.10f*float(Charge));
+    if(ChargeComp && ChargeComp->IsPlaying()) ChargeComp->Stop();
     Charge=0;
     bCharging=false;
     ++LaunchCount;
-    Sound(TEXT("Launch"));
+    Sound(TEXT("Launch"),LaunchVol,LaunchPitch);
 }
 
 void ACourier::Move(float Dt,double Now,uint16 Down,uint16 Press,uint16 Release)
@@ -289,9 +422,11 @@ bool ACourier::UseTransitions() const
 void ACourier::StartResetWipe()
 {
     SetSlowMotion(false);
+    if(ChargeComp && ChargeComp->IsPlaying()) ChargeComp->Stop();
     WipeState=EWipeState::Covering;
     WipeStartReal=GetWorld()->GetRealTimeSeconds();
     bWipeResetDone=false;
+    Sound(TEXT("UI_WipeIn"),0.58f,1.f);
 }
 
 void ACourier::CancelResetWipe()
@@ -323,6 +458,7 @@ void ACourier::UpdateResetWipe(double RealNow)
         WipeState=EWipeState::Revealing;
         WipeStartReal=RealNow;
         Blocked=Held;
+        Sound(TEXT("UI_WipeOut"),0.52f,1.f);
     }
     else if(WipeState==EWipeState::Revealing && Age>=RevealDur)
     {
@@ -389,6 +525,7 @@ void ACourier::Tick(float Dt)
         }
     }
     UpdateResetWipe(RealNow);
+    UpdateAudio(Dt,Now,RealNow);
     AnimateTimePickups(Now);
     AnimateBurst(Now);
     if(WipeState!=EWipeState::None) return;

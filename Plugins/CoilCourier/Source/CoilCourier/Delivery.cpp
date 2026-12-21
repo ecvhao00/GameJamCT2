@@ -78,7 +78,12 @@ void ACourier::Finish(int32 Points,const TCHAR* Reason)
             Score.Duration=CourierTuning::DurationBonus(Score.Elapsed);
         }
         ++Awards;
-        Sound(bBlown?TEXT("Delivered"):TEXT("Chime"));
+        Sound(TEXT("UI_Success"),0.72f,1.f);
+        Sound(bBlown?TEXT("Delivered"):TEXT("Chime"),0.52f,1.f);
+    }
+    else
+    {
+        Sound(TEXT("Fail_Stinger"),0.72f,1.f);
     }
     Failure=Reason;
     FinishedAt=GetWorld()->GetTimeSeconds();
@@ -118,7 +123,8 @@ void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Relea
         else FrozenTime+=2.;
         BonusStart=Now;
         BonusUntil=Now+1.;
-        Sound(TEXT("Bonus"));
+        Sound(TEXT("BubblePop"),0.72f,FMath::RandRange(0.96f,1.06f));
+        Sound(TEXT("Bonus"),0.50f,1.f);
     }
     if(Here.Z < -210)
     {
@@ -131,7 +137,8 @@ void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Relea
         {
             if(Now>=Deadline) { Detonate(Now); return; }
             const int Seconds=FMath::CeilToInt(Deadline-Now);
-            if(Seconds<=3 && Seconds!=LastBeep) Sound(TEXT("Beep"));
+            if(Seconds<=3 && Seconds!=LastBeep)
+                Sound(TEXT("Beep"),0.66f,Seconds==1 ? 1.24f : Seconds==2 ? 1.08f : 0.96f);
             LastBeep=Seconds;
         }
         Move(Dt,Now,Down,Press,Release);

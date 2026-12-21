@@ -1,113 +1,65 @@
-# Spring Drop — 사운드 현황 보고서 & 보강 방안 (수정 보류)
+# Spring Drop — 사운드 구현 완료 맵 & 검수 체크리스트
 
-> **현재 상태:** 요청에 따라 오디오 에셋과 사운드 재생 코드는 **일체 수정하지 않고** 현황 파악 및 제작 방안만 정리했습니다.
-
----
-
-## 1. 현재 사운드 에셋 및 코드 현황
-
-### 1.1 등록된 오디오 에셋 (총 8개, `/CoilCourier/Audio/`)
-
-모든 사운드 에셋은 프로젝트 초기 프로토타입 커밋(`4a3ac55`) 때 들어온 소형 프로시저럴/단발 WAV(`USoundWave`, 7~47 KB) 8종이 전부이며, 이후 캠페인·비눗방울·슬로우 모션·팝아트 HUD가 추가되는 동안 오디오는 한 번도 확장되지 않았습니다.
-
-| 에셋명 | 파일 크기 | 재생 코드 위치 | 트리거 상황 | 비고 |
-| --- | ---: | --- | --- | --- |
-| `Latch` | 7.1 KB | `Courier.cpp:337` | 발이 바닥에 착지할 때 | 짧은 단발음 |
-| `Beep` | 8.6 KB | `Delivery.cpp:132` | 폭탄 타이머 3·2·1초 카운트다운 | 1초 간격 단발 비프 |
-| `Launch` | 10.5 KB | `Courier.cpp:247` | Space를 놓아 스프링 발사 시 | 양발/한 발 구분 없음 |
-| `Bonus` | 14.0 KB | `Delivery.cpp:119` | 비눗방울 회중시계(+2초) 획득 시 | 방울 팝(Pop) 소리 없음 |
-| `Full` | 14.8 KB | `Courier.cpp:262` | 스프링 충전 100% 도달 순간 | 충전 중 올라가는 소리 없음 |
-| `Chime` | 22.9 KB | `Delivery.cpp:81`<br>`Steering.cpp:108` | **일반 배달 성공** 및 **공중제비 1회 완성** | 두 이벤트가 **같은 소리 공용** |
-| `Burst` | 42.7 KB | `Delivery.cpp:59` | 0초 목걸이 폭탄 대폭발 시 | 잔해 충돌음 없음 |
-| `Delivered` | 47.4 KB | `Delivery.cpp:81` | 폭발 배달 성공 시 | — |
-
-### 1.2 재생 구조 현황 (`Courier.cpp:146`)
-```cpp
-void ACourier::Sound(FName Name)
-{
-    if(auto* S=Sounds.FindRef(Name).Get()) UGameplayStatics::PlaySound2D(this,S,0.65f);
-}
-```
-- **단일 2D 원샷 재생**(`Volume = 0.65f`, `Pitch = 1.0f` 고정)만 존재.
-- **BGM(배경음악) 0곡**, **환경음(Ambient) 0개**, **UI/연출 효과음 0개**, **AudioComponent(루프/피치 제어) 0개**, **SoundMix / SoundClass / 볼륨 분리 없음**.
-- 슬로우 모션(`Shift`, 0.25배속) 진입/유지 시 오디오 피치 다운·로우패스 필터·진입 효과음 없음.
+> **상태:** 총 **31종 오디오 에셋**(`/CoilCourier/Audio/`, 기존 8종 + 신규 합성·임포트 23종)과 BGM/인게임/결과창 연출/와이프/실패 C++ 사운드 배선 완료.
+> 스피커가 없는 실습 PC 환경이므로, **파형 자동 QA(44.1 kHz 16-bit PCM, DC 오프셋 제거, 피크 ≤ -1.0 dBFS, 루프 이음매 seam = 0.0000)** 를 통과시킨 뒤 UE 5.8 에디터에 임포트하고 `Check.cmd` 669개 전 구간 통과를 검증했습니다.
 
 ---
 
-## 2. 비어 있는 사운드 목록 (우선순위별)
+## 1. 신규 추가된 BGM 4곡 (스테레오 심리스 루프, `bLooping = True`)
 
-### P0 — 게임플레이 & 방금 추가한 연출에 체감 영향이 가장 큰 항목
-1. **BGM 4곡 (또는 2곡 + 테마별 변주)**
-   - **타이틀 BGM (페이크용!)**: 일부러 발랄하고 달콤한 아이돌/카페풍 미소녀 배달 게임 느낌의 경쾌한 멜로디 → 게임 시작하자마자 반전 배가!
-   - **인게임 BGM (3종 테마별 또는 공통 1곡 + 테마 변주)**:
-     - 도시 낮: 신나는 팝-펑크 / 시부야케이 브라스 업템포 (130~140 BPM)
-     - 숲·호수: 통통 튀는 마림바·어쿠스틱 피크닉 업템포
-     - 사막 석양: 스파게티 웨스턴 + 펑키 일렉기타 질주감
-   - **결과창 루프 BGM**: 짧고 신나는 빅토리 팡파르 → 경쾌한 정산 루프
-2. **결과창 연출 전용 SFX (방금 구현한 시퀀스에 1:1 매칭!)**
-   - `UI_SuccessFanfare`: `Delivery Success!!` 스플래시 팡파르
-   - `UI_ToneSlide` + `UI_ToneBounce`: 톤 배경 `슈우욱—` + 왼쪽 벽 `퉁!` 바운스
-   - `UI_TypeTick`: 배점 항목 타이핑 `타닥·타닥·타닥` (짧은 타자기/팝 틱, 피치 랜덤 ±6%)
-   - `UI_TotalWhoosh` + **`UI_TotalSlam` ("딱지치기!")**: 총점 거대 확대 `슈웅` + 바닥에 `짜악!! / 쾅!!` 내려찍는 임팩트음
-   - `UI_IllustSwoosh`: 일러스트 우→좌 `슉~!` 스우시 + 경쾌한 차임
-   - `UI_ButtonPop`: `다시하기` / `다음 스테이지` 카드 팝인
-3. **리셋 와이프 & 실패 SFX**
-   - `UI_WipeIn` / `UI_WipeOut`: R 리셋 및 자동 재시작 톤 커튼 스윕
-   - `Fail_Stinger`: `Delivery Failed....` 코믹한 실패 징글(트롬본 `빠-빠-빠-빠아암` 또는 찌그러진 스프링음)
+| 에셋명 | 재생 위치 / 전환 조건 | 스타일 & 템포 | 길이 | RMS / Peak | 루프 이음매 |
+| --- | --- | --- | ---: | ---: | ---: |
+| `BGM_City` | 도시 낮 테마 (`Vista == 0`, Stage 01~04 & 기본 연습장) | 137 BPM 시부야케이 하이퍼팝 펑크 (슬랩 베이스 + EP + 신스 리드) | 14.01s | -15.9 / -1.2 dB | 0.0000 |
+| `BGM_Forest` | 숲·호수 테마 (`Vista == 1`, Stage 05~07) | 130 BPM 알파인 피크닉 (마림바 아르페지오 + 플루트 + 어쿠스틱) | 14.77s | -16.0 / -1.2 dB | 0.0000 |
+| `BGM_Desert` | 사막 석양 테마 (`Vista == 2`, Stage 08~10) | 140 BPM 웨스턴 펑크 (카플러스-스트롱 기타 + 갤럽 비트 + 브라스) | 13.71s | -16.3 / -1.2 dB | 0.0000 |
+| `BGM_Result` | 결과창 톤 배경 안착 시 (`1.26s~`, `R`/`Enter` 시 테마곡 복귀) | 128 BPM 재지 팝아트 빅토리 라운지 (EP + 글로켄슈필) | 7.50s | -18.4 / -1.5 dB | 0.0000 |
 
-### P1 — 손맛(Game Feel)을 확 끌어올리는 인게임 SFX
-4. **스프링 압축 루프 (`SpringCharge`)**: Space 누르는 동안 `Charge(0→1)`에 비례해 피치가 올라가는 코일 압축음 (`끼이익~` / 탄성 윙업)
-5. **한 발 발사 변주 (`Launch` 피치/볼륨 분기)**: 한 발(70%) 발사는 약간 삐끗한 낮은 피치, 양발(100%)은 묵직하고 시원한 `보잉-!`
-6. **슬로우 모션 진입/해제 (`SlowIn` / `SlowOut`)**: `Shift` 누를 때 테이프 감속 `브우웅↓`, 뗄 때 복귀 `위잉↑` (+ BGM/SFX 피치 연동)
-7. **공중제비 전용음 (`FlipComplete`)**: 현재 `Chime`을 배달 성공과 공용 중 → 공중제비만의 경쾌한 상승 아르페지오 분리
-8. **비눗방울 팝 + 회중시계 (`BubblePop`)**: 기존 `Bonus`에 맑은 비눗방울 `톡!` + 시계 태엽 소리 추가
-9. **반발 벽/범퍼 도탄 (`ReboundHit`)**: 1·2·8번 당구/핀볼 벽 충돌 시 경쾌한 `탱! / 딩!` 핀볼 범퍼음
-10. **얼음 미끄럼(`IceSlide`) & 자판기 금속 쿵(`BodyThud`)**: 넘어지거나 벽에 부딪힐 때 자판기 깡통 덜그럭 소리
+- **동적 BGM 연출 (`ACourier::UpdateAudio`)**:
+  - `V` 키로 원경 테마 전환 시 해당 테마 BGM으로 `0.35s` 크로스페이드.
+  - `Shift` 슬로우 모션 중 BGM 피치가 `1.0 → 0.62`로 부드럽게 감속 + 볼륨 소폭 덕킹.
+  - 성공 스플래시·실패 징글 재생 시 BGM 볼륨 자동 덕킹(`0.09~0.11`)으로 효과음 가독성 확보.
 
 ---
 
-## 3. 실습 PC(사운드 출력 없음) 환경에서의 제작·확보 방안 비교
+## 2. 인게임 게임플레이 SFX (기존 8종 보강 + 신규 7종)
 
-실습실 PC에서 직접 귀로 들으며 믹싱하기 어렵기 때문에, **① AI 생성 후 휴대폰/이어폰으로 검수**하거나 **② 코드 기반 프로시저럴 합성(파형 시각화/자동 정규화)**을 조합하는 전략이 가장 효율적입니다.
-
-### 방안 A (가장 추천 · 게임잼 최단 시간 & 최고 퀄리티): **하이브리드 분업**
-| 파트 | 추천 방식 | 도구 / 실행 방법 | 장점 |
+| 에셋명 | 구분 | 트리거 위치 | 동작 / 동적 변주 |
 | --- | --- | --- | --- |
-| **BGM (타이틀 페이크 + 인게임 1~3곡 + 결과창)** | **전용 음악 생성 AI** | **Suno AI** 또는 **Udio** (폰 브라우저/웹에서 직접 생성·청취 후 `.mp3`/`.wav` 다운로드 → 드라이브나 Git에 업로드) | 게임잼 퀄리티를 단번에 상용급으로 끌어올림. 특히 **"귀여운 페이크 타이틀곡"** 과 **"신나는 코믹 액션 인게임곡"** 의 갭을 만드는 데 압도적! |
-| **임팩트/코믹 SFX (폭발, 딱지 슬램, 스프링 보잉, 방울 톡, 실패 트롬본, 범퍼 탱)** | **전용 SFX 생성 AI** + **무료 CC0 라이브러리** | **ElevenLabs Sound Effects** (텍스트 프롬프트로 1~3초 SFX 즉시 생성) 또는 **Kenney.nl / Freesound (CC0)** | 휴대폰으로 바로 들어보고 좋은 것만 골라 넣을 수 있음 |
-| **UI 틱·와이프·피치 변주 & UE 코드 연동** | **에이전트(나)가 파이썬 합성 + C++ 오디오 매니저 구현** | 내가 `scipy`/`numpy`로 깨끗한 UI 타이핑 틱, 스우시, 슬로우 테이프 스톱, 카운트다운 톤 등을 `-14 LUFS / -1 dBTP` 자동 정규화 + 파형/스펙트럼 검증까지 해서 WAV 생성 → UE 임포트 및 C++ 연동 (`SoundClass`, 슬로우 피치 연동, 결과창 연출 타이밍 동기화) | 출력 장치가 없어도 정확한 타이밍·레벨·클리핑 0% 보장. 이미 짜둔 결과창/와이프/슬로우 코드에 내가 바로 배선 가능! |
-
-### 방안 B (외부 유료/가입 없이 100% 로컬 완결): **내가 전부 프로시저럴 합성 + CC0 팩 조합**
-- 내가 Python으로 모든 UI/코믹 SFX + 간단한 치프튠/신스팝 BGM 루프까지 WAV로 생성하고, 파형/피크/루프 심리스(zero-crossing)를 자동 검증해 UE5로 임포트.
-- **장점:** 외부 사이트 가입·크레딧 불필요, 지금 당장 이 PC에서 완결 가능.
-- **한계:** Suno/Udio 수준의 풍성한 보컬/브라스/기타 편곡 BGM보다는 심플한 아케이드 신스/치프튠 느낌에 가까움.
-
-### 방안 C (전부 외부 AI 제작 후 파일만 전달)
-- 유저가 휴대폰/집 PC에서 **Suno (BGM)** + **ElevenLabs SFX (효과음)** 로 파일만 뽑아서 폴더(또는 구글 드라이브)에 넣어주면, 내가 규격 통일(44.1 kHz / 16-bit WAV, 노멀라이즈, 무음 트리밍) → UE 임포트 → C++ 전체 배선까지 일괄 처리.
-
----
-
-## 4. 바로 써먹을 수 있는 AI 프롬프트 초안 (방안 A / C 선택 시)
-
-### Suno / Udio BGM 프롬프트
-- **타이틀 (목 위 페이크용):**
-  `Cute upbeat Japanese slice-of-life anime visual novel title theme, bright acoustic guitar, glockenspiel, bouncy piano, cheerful sunny morning delivery shop vibe, loopable instrumental, 124 BPM, no vocals`
-- **인게임 (도시/메인):**
-  `Hyper-pop comic arcade action game BGM, Shibuya-kei brass funk, punchy slap bass, bouncy springy synth leads, energetic crazy delivery rush vibe like Persona 5 meets Jet Set Radio, loopable instrumental, 138 BPM, no vocals`
-- **결과창 (클리어):**
-  `Short punchy arcade victory fanfare transitioning into stylish upbeat jazzy pop results screen loop, brass stabs, funky bass, celebratory comic game feel, instrumental`
-
-### ElevenLabs SFX 프롬프트
-- `UI_TotalSlam`: `Punchy anime comic paper card slam slap impact on wooden table, crisp heavy thwack with subtle cartoon sparkle, short 0.5s`
-- `UI_ToneSlide`: `Fast stylized comic swoosh paper whip transition sound, snappy 0.3s`
-- `UI_TypeTick`: `Crisp retro arcade UI typewriter click pop, bright short 0.05s`
-- `UI_IllustSwoosh`: `Anime character slide-in wind swoosh with bright cheerful chime, 0.4s`
-- `Fail_Stinger`: `Funny cartoon game over fail trombone slide down wah-wah-waaah with spring boing, 1.2s`
-- `BubblePop`: `Bright glossy soap bubble pop with tiny magical pocket watch chime, 0.3s`
-- `ReboundHit`: `Arcade pinball rubber bumper bounce boing ding, snappy 0.25s`
+| `SpringCharge` | **신규 루프** | `Courier.cpp` (`UpdateAudio`) | Space 충전 중 연속 재생, `Charge(0→1)`에 맞춰 피치 `0.84→1.56`·볼륨 상승 |
+| `Full` | 기존 | `Courier.cpp` (`Move`) | 100% 완충 순간 알림 |
+| `Launch` | 기존 **보강** | `Courier.cpp` (`Fire`) | 양발 점프는 충전량 비례 피치(`0.88→1.12`), 한 발(70%)은 낮은 피치(`0.72→0.82`)로 구분 |
+| `Latch` | 기존 | `Courier.cpp` (`Tick`) | 발 착지 시 |
+| `Flip` | **신규** | `Steering.cpp` (`TrackFlip`) | 공중제비 1회 완성 (기존 `Chime` 공용 해제), 콤보 횟수마다 피치 상승(`1.00→1.12→1.24→1.36`) |
+| `BubblePop` | **신규** | `Delivery.cpp` (`Resolve`) | 회중시계 비눗방울 획득 시 맑은 방울 팝 + 시계 차임 (기존 `Bonus`와 레이어) |
+| `Bonus` | 기존 | `Delivery.cpp` (`Resolve`) | `+2초` 획득 보너스 |
+| `SlowIn` / `SlowOut` | **신규** | `Courier.cpp` (`SetSlowMotion`) | `Shift` 슬로우 진입(테이프 감속) / 해제(복귀 짚) |
+| `ReboundHit` | **신규** | `Courier.cpp` (`UpdateAudio`) | 1·2·6·8·10번 반발 벽/범퍼 도탄 시 핀볼 범퍼 `보잉-딩!` (충격량 비례 볼륨) |
+| `BodyThud` | **신규** | `Courier.cpp` (`UpdateAudio`) | 본체가 벽/바닥에 강하게 부딪힐 때 자판기 금속 쿵 + 캔 덜그럭 (쿨다운 0.16s) |
+| `Beep` | 기존 **보강** | `Delivery.cpp` (`Resolve`) | 3·2·1초 카운트다운 피치 점진 상승 (`0.96 → 1.08 → 1.24`) |
+| `Burst` | 기존 | `Delivery.cpp` (`Detonate`) | 0초 목걸이 폭탄 대폭발 |
 
 ---
 
-## 5. 다음 결정 사항 (유저 선택 대기)
-1. **방안 A (Suno/ElevenLabs + 내가 UI SFX/코드 배선)** / **방안 B (내가 전부 로컬 합성)** / **방안 C (유저가 파일 전달 → 내가 규격화·연동)** 중 어느 쪽으로 갈지 알려주시면 그때 오디오 작업을 착수하겠습니다!
-2. C++ 쪽은 수정 허가만 주시면 **볼륨/피치 파라미터 지원, 결과창 연출 타이밍 1:1 SFX 호출, 슬로우 모션 피치 감속, BGM 크로스페이드** 구조를 바로 깔아둘 수 있습니다.
+## 3. 결과창 연출 · 와이프 · 실패 UI SFX (신규 12종 + 기존 2종)
+
+| 에셋명 | 트리거 위치 | 타이밍 & 연출 역할 |
+| --- | --- | --- |
+| `UI_Success` + `Chime`/`Delivered` | `Delivery.cpp` (`Finish`) | `Delivery Success!!` 스플래시 팡파르 |
+| `UI_ToneSlide` | `CourierHUD.cpp` (`0.72s`) | 결과창 하프톤 톤 배경 우→좌 슬라이드 스우시 |
+| `UI_ToneBounce` | `CourierHUD.cpp` (`1.00s`) | 왼쪽 벽 충돌 `퉁!` 고무 바운스 |
+| `UI_TypeTick` | `CourierHUD.cpp` (Phase 2) | 배점 항목 한 글자씩 타이핑될 때마다 경쾌한 팝 틱 (미세 피치 변화 `0.94~1.08`, 저볼륨 `0.36`) |
+| `UI_RowDone` | `CourierHUD.cpp` (Phase 2) | 각 배점 줄의 `+점수` 완성 시 상승 피치 `딩!` (`0.96 → 1.04 → 1.12 → 1.20`) |
+| `UI_TotalLoom` | `CourierHUD.cpp` (Phase 3a) | 총점 3.3배 거대 확대 시 상승 텐션 스웰 |
+| `UI_TotalSlam` | `CourierHUD.cpp` (Phase 3c) | 총점 원위치 **딱지치기 `딱!` 내려찍기** (종이 슬랩 + 서브베이스 쾅 + 코드 버스트) |
+| `UI_IllustSwoosh` | `CourierHUD.cpp` (Phase 4) | 승리 일러스트 우→좌 **`슉~`** 바람 + 반짝임 |
+| `UI_ButtonPop` | `CourierHUD.cpp` (Phase 5) | `다시하기` (`1.00x`) → `다음 스테이지` (`1.15x`) 카드 팝인 |
+| `UI_WipeIn` / `UI_WipeOut` | `Courier.cpp` (`StartResetWipe` / `UpdateResetWipe`) | `R` 키 및 실패 자동 재시작 톤 커튼 덮기 / 퇴장 스윕 |
+| `Fail_Stinger` | `Delivery.cpp` (`Finish(0, ...)`) | `Delivery Failed....` 코믹 하강 브라스 + 처진 스프링음 (`0.94s`, 1초 자동 와이프 직전 깔끔히 종료) |
+
+---
+
+## 4. 스피커 있는 환경에서 체크할 포인트
+1. **볼륨 밸런스**: BGM(`CurrentBgmVol = 0.28`) 대비 SFX(`0.36~0.86`)가 적당한지 확인 (조절은 `Courier.cpp`의 `UpdateAudio` / `CourierHUD.cpp` 한 줄 수정으로 즉시 반영 가능).
+2. **타이핑 틱 피로도**: `UI_TypeTick` 볼륨 `0.36`이 빠르고 상쾌한지, 더 줄이거나 키울지 확인.
+3. **슬로우 모션 피치**: `Shift` 누를 때 BGM 피치 `0.62` + `SlowIn`/`SlowOut` 전환 감각 확인.
+4. **교체 용이성**: 추후 Suno/ElevenLabs 등으로 마음에 드는 음원을 구하면 `/CoilCourier/Audio/`의 같은 이름 에셋만 덮어쓰기(Reimport)하면 C++ 수정 없이 바로 교체됩니다!

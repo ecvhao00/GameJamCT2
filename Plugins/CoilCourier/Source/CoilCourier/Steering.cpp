@@ -105,6 +105,6 @@ void ACourier::TrackFlip()
     {
         FlipDegrees-=FMath::Sign(FlipDegrees)*CourierTuning::DegreesPerFlip;
         ++Flips;
-        Sound(TEXT("Chime"));
+        Sound(TEXT("Flip"),0.72f,FMath::Min(1.42f,1.0f+0.12f*float(Flips-1)));
     }
 }

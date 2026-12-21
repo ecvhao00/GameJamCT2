@@ -324,6 +324,13 @@ void ACourierHUD::DrawHUD()
     if(P->Finished())
     {
         const double Elapsed=FMath::Max(0.,RealNow-P->FinishedRealAt)+(P->Score.Base>0 ? P->ResultSkipOffset : 0.);
+        if(!FMath::IsNearlyEqual(LastAudioFinishStamp,P->FinishedRealAt,1e-4))
+        {
+            LastAudioFinishStamp=P->FinishedRealAt;
+            bSfxSlide=bSfxBounce=bSfxLoom=bSfxSlam=bSfxIllust=bSfxBtn1=bSfxBtn2=bSfxResultBgm=false;
+            LastTypedChars=0;
+            LastDoneRows=0;
+        }
 
         // --- DELIVERY FAILED (시안 5 + 1.0s auto-wipe countdown) ---
         if(P->Score.Base==0)
@@ -474,6 +481,49 @@ void ACourierHUD::DrawHUD()
                 const double IllustStart = SlamHit+0.22;     // Victory illust right->left swoosh ("슉~")
                 const double ActionsStart= IllustStart+0.30; // Retry & Next Stage panels pop in
 
+                // 1:1 Result Screen Choreography Audio Triggers!
+                if(P->ResultSkipOffset>0.)
+                {
+                    if(!bSfxSlam) { bSfxSlam=true; P->Sound(TEXT("UI_TotalSlam"),0.82f,1.f); }
+                    if(!bSfxResultBgm) { bSfxResultBgm=true; P->PlayBgm(TEXT("BGM_Result"),0.25f); }
+                    bSfxSlide=bSfxBounce=bSfxLoom=bSfxIllust=bSfxBtn1=bSfxBtn2=true;
+                    LastTypedChars=999; LastDoneRows=Rows.Num();
+                }
+                else
+                {
+                    if(!bSfxSlide && Elapsed>=SlideStart) { bSfxSlide=true; P->Sound(TEXT("UI_ToneSlide"),0.62f,1.f); }
+                    if(!bSfxBounce && Elapsed>=ImpactTime) { bSfxBounce=true; P->Sound(TEXT("UI_ToneBounce"),0.68f,1.f); }
+                    if(!bSfxResultBgm && Elapsed>=BounceEnd) { bSfxResultBgm=true; P->PlayBgm(TEXT("BGM_Result"),0.30f); }
+
+                    int32 CurTyped=0, CurDoneRows=0;
+                    for(const FRowData& Row : Rows)
+                    {
+                        if(Elapsed>=Row.RowStart)
+                            CurTyped+=FMath::Clamp(FMath::FloorToInt((Elapsed-Row.RowStart)/CharStep)+1,0,Row.Label.Len());
+                        if(Elapsed>=Row.ValStart)
+                        {
+                            const int32 V=FMath::Clamp(FMath::FloorToInt((Elapsed-Row.ValStart)/CharStep)+1,0,Row.Value.Len());
+                            CurTyped+=V;
+                            if(V>=Row.Value.Len()) ++CurDoneRows;
+                        }
+                    }
+                    if(CurTyped>LastTypedChars)
+                    {
+                        LastTypedChars=CurTyped;
+                        P->Sound(TEXT("UI_TypeTick"),0.36f,0.94f+float(CurTyped%5)*0.035f);
+                    }
+                    if(CurDoneRows>LastDoneRows)
+                    {
+                        LastDoneRows=CurDoneRows;
+                        P->Sound(TEXT("UI_RowDone"),0.56f,0.96f+float(CurDoneRows-1)*0.08f);
+                    }
+                    if(!bSfxLoom && Elapsed>=SlamStart) { bSfxLoom=true; P->Sound(TEXT("UI_TotalLoom"),0.62f,1.f); }
+                    if(!bSfxSlam && Elapsed>=SlamHit) { bSfxSlam=true; P->Sound(TEXT("UI_TotalSlam"),0.86f,1.f); }
+                    if(!bSfxIllust && Elapsed>=IllustStart) { bSfxIllust=true; P->Sound(TEXT("UI_IllustSwoosh"),0.68f,1.f); }
+                    if(!bSfxBtn1 && Elapsed>=ActionsStart) { bSfxBtn1=true; P->Sound(TEXT("UI_ButtonPop"),0.60f,1.00f); }
+                    if(!bSfxBtn2 && Elapsed>=ActionsStart+0.12) { bSfxBtn2=true; P->Sound(TEXT("UI_ButtonPop"),0.64f,1.15f); }
+                }
+
                 // Micro screen shake on Total Score "딱지치기" slam impact!
                 float ShakeX=0.f, ShakeY=0.f;
                 if(Elapsed >= SlamHit && Elapsed < SlamHit+0.22)
@@ -503,40 +553,46 @@ void ACourierHUD::DrawHUD()
                 // Only start drawing result contents AFTER the tone background slide & bounce completes!
                 if(Elapsed >= BounceEnd)
                 {
-                    // 2. PHASE 4: Victory Illustration right->left swoosh ("슉~")
+                    // 2. PHASE 4: Victory Illustration right->left swoosh ("슉~") — full-bleed 16:9 cut-in with ZERO cropped edges!
                     if(VictoryIllustTex && Elapsed >= IllustStart)
                     {
-                        const float IllSize=740.f*U;
-                        const float TargetX=W-IllSize-22.f*U;
-                        const float TargetY=-16.f*U;
+                        const float TexW=FMath::Max(1.f,(float)VictoryIllustTex->GetSizeX());
+                        const float TexH=FMath::Max(1.f,(float)VictoryIllustTex->GetSizeY());
+                        const float Aspect=TexW/TexH;
+                        const bool bWide=(Aspect>1.25f);
+                        const float IllH=bWide ? (H+12.f*U) : (740.f*U);
+                        const float IllW=bWide ? FMath::Max(W+16.f*U,IllH*Aspect) : (IllH*Aspect);
+                        const float TargetX=bWide ? (W-IllW+4.f*U) : (W-IllW-22.f*U);
+                        const float TargetY=bWide ? (-6.f*U) : (-16.f*U);
+                        const float RestRot=bWide ? 0.f : -3.f;
                         const float IP=FMath::Clamp((float)((Elapsed-IllustStart)/0.36),0.f,1.f);
                         float CurX=TargetX;
-                        float CurRot=-3.f;
+                        float CurRot=RestRot;
                         if(IP<0.68f)
                         {
                             const float T=IP/0.68f;
                             const float Ease=1.f-FMath::Pow(1.f-T,4.f);
-                            CurX=FMath::Lerp(TargetX+780.f*U,TargetX-26.f*U,Ease);
-                            CurRot=FMath::Lerp(8.f,-5.5f,Ease);
+                            CurX=FMath::Lerp(W+40.f*U,TargetX-22.f*U,Ease);
+                            CurRot=FMath::Lerp(RestRot+5.f,RestRot-1.5f,Ease);
                         }
                         else
                         {
                             const float T=(IP-0.68f)/0.32f;
                             const float Ease=1.f-FMath::Square(1.f-T);
-                            CurX=FMath::Lerp(TargetX-26.f*U,TargetX,Ease);
-                            CurRot=FMath::Lerp(-5.5f,-3.f,Ease);
+                            CurX=FMath::Lerp(TargetX-22.f*U,TargetX,Ease);
+                            CurRot=FMath::Lerp(RestRot-1.5f,RestRot,Ease);
                         }
 
                         // Horizontal comic swoosh speed lines trailing behind the incoming illustration
                         if(IP<0.75f)
                         {
                             const float Fade=1.f-(IP/0.75f);
-                            const float LineYs[5]={115.f,225.f,350.f,475.f,590.f};
+                            const float LineYs[5]={115.f,225.f,350.f,475.f,595.f};
                             const float LineLens[5]={340.f,470.f,520.f,420.f,310.f};
                             for(int32 L=0; L<5; ++L)
                             {
                                 const float LW=LineLens[L]*U*Fade;
-                                const float LX=FMath::Clamp(CurX+IllSize*0.52f+(L%2?55.f:-25.f)*U,W*0.42f,W-LW);
+                                const float LX=FMath::Clamp(CurX+IllW*0.58f+(L%2?55.f:-25.f)*U,W*0.35f,W-LW);
                                 const float LY=LineYs[L]*U;
                                 const float LH=(L%2?7.f:11.f)*U*Fade;
                                 FLinearColor SC=(L%2==0) ? Cream : Mint;
@@ -546,7 +602,7 @@ void ACourierHUD::DrawHUD()
                         }
 
                         Canvas->K2_DrawTexture(VictoryIllustTex,
-                            FVector2D(CurX,TargetY),FVector2D(IllSize,IllSize),
+                            FVector2D(CurX,TargetY),FVector2D(IllW,IllH),
                             FVector2D::ZeroVector,FVector2D::UnitVector,
                             FLinearColor::White,BLEND_Translucent,CurRot,FVector2D(0.5f,0.5f));
                     }
@@ -566,13 +622,13 @@ void ACourierHUD::DrawHUD()
                         DrawPopText(ClearTag,LeftX+TitleSz.X+18.f*U,64.f*U,false,24.f,Mint,3.8f,Ink,3.f,4.f,0.f,0.f);
                     }
 
-                    // 4. PHASE 2: TYPEWRITER SCORE BREAKDOWN ROWS (top -> bottom)
-                    const float RowRightX=LeftX+575.f*U;
-                    const float RowSpacing=(Rows.Num()>=4 ? 72.f : 86.f)*U;
-                    const float RowStartY=(Rows.Num()>=4 ? 228.f : 254.f)*U;
+                    // 4. PHASE 2: TYPEWRITER SCORE BREAKDOWN ROWS (top -> bottom, cleanly clear of foreground thumbs-up!)
+                    const float RowRightX=LeftX+470.f*U;
+                    const float RowSpacing=(Rows.Num()>=4 ? 70.f : 84.f)*U;
+                    const float RowStartY=(Rows.Num()>=4 ? 220.f : 246.f)*U;
                     {
-                        FScopedCanvasXform Xf(Canvas,MakeRotateAround(LeftX+280.f*U,RowStartY+RowSpacing,-5.5f));
-                        const FSlateFontInfo ValFontInfo=MakeFont(true,46.f);
+                        FScopedCanvasXform Xf(Canvas,MakeRotateAround(LeftX+230.f*U,RowStartY+RowSpacing,-5.5f));
+                        const FSlateFontInfo ValFontInfo=MakeFont(true,42.f);
                         for(int32 I=0; I<Rows.Num(); ++I)
                         {
                             const FRowData& Row=Rows[I];
@@ -582,13 +638,13 @@ void ACourierHUD::DrawHUD()
                             // Typewriter label (left -> right)
                             const int32 VisL=FMath::Clamp(FMath::FloorToInt((Elapsed-Row.RowStart)/CharStep)+1,0,Row.Label.Len());
                             const FString TypedLabel=Row.Label.Left(VisL);
-                            const FVector2D TypedLSz=DrawPopText(TypedLabel, LeftX+6.f*U, RY, false, 36.f, Row.NameCol, 4.8f, Ink, 4.f, 5.f, 0.f, 0.5f);
+                            const FVector2D TypedLSz=DrawPopText(TypedLabel, LeftX+4.f*U, RY, false, 33.f, Row.NameCol, 5.2f, Ink, 4.f, 5.f, 0.f, 0.5f);
                             if(VisL < Row.Label.Len())
                             {
                                 // Crisp comic typewriter caret block while typing label
-                                const float CX=LeftX+6.f*U+TypedLSz.X+5.f*U;
-                                DrawRect(Ink,  CX-2.f*U, RY-19.f*U, 13.f*U, 38.f*U);
-                                DrawRect(Gold, CX,       RY-17.f*U,  9.f*U, 34.f*U);
+                                const float CX=LeftX+4.f*U+TypedLSz.X+5.f*U;
+                                DrawRect(Ink,  CX-2.f*U, RY-18.f*U, 13.f*U, 36.f*U);
+                                DrawRect(Gold, CX,       RY-16.f*U,  9.f*U, 32.f*U);
                             }
 
                             // Typewriter value (left -> right inside final right-aligned slot so zero jitter)
@@ -606,50 +662,48 @@ void ACourierHUD::DrawHUD()
                                     VScale=FMath::Lerp(1.18f,1.00f,1.f-FMath::Square(1.f-PT));
                                 }
                                 FScopedCanvasXform PopXf(Canvas,MakeScaleRotateAround(ValLeftX+FullVSz.X*0.5f,RY,VScale,0.f));
-                                const FVector2D TypedVSz=DrawPopText(TypedVal, ValLeftX, RY, true, 46.f, Row.ValCol, 5.5f, Ink, 5.f, 6.f, 0.f, 0.5f);
+                                const FVector2D TypedVSz=DrawPopText(TypedVal, ValLeftX, RY, true, 42.f, Row.ValCol, 5.8f, Ink, 5.f, 6.f, 0.f, 0.5f);
                                 if(VisV < Row.Value.Len())
                                 {
                                     const float CX=ValLeftX+TypedVSz.X+4.f*U;
-                                    DrawRect(Ink,  CX-2.f*U, RY-21.f*U, 13.f*U, 42.f*U);
-                                    DrawRect(Mint, CX,       RY-19.f*U,  9.f*U, 38.f*U);
+                                    DrawRect(Ink,  CX-2.f*U, RY-20.f*U, 13.f*U, 40.f*U);
+                                    DrawRect(Mint, CX,       RY-18.f*U,  9.f*U, 36.f*U);
                                 }
                             }
                         }
                     }
 
                     // 5. PHASE 5: RETRY ("다시하기") & NEXT STAGE ("다음 스테이지") POP-ART ACTION PANELS
-                    // Drawn before Total Slam (when huge) and after Illustration so they frame the corners cleanly!
+                    // Stacked neatly in the open bottom-right navy pocket so the full-bleed cap, face & thumbs-up are 100% unobstructed!
                     if(Elapsed >= ActionsStart)
                     {
-                        // Panel A (Top-Right): 다시하기 [R]
+                        // Panel A (Lower-Right Upper): 다시하기 [R]
                         const float RetryT=FMath::Clamp((float)((Elapsed-ActionsStart)/0.24),0.f,1.f);
-                        const float RetrySlide=FMath::Lerp(190.f*U,0.f,1.f-FMath::Pow(1.f-RetryT,3.f));
+                        const float RetrySlide=FMath::Lerp(210.f*U,0.f,1.f-FMath::Pow(1.f-RetryT,3.f));
                         const float RetryScale=RetryT<0.65f
                             ? FMath::Lerp(0.68f,1.08f,RetryT/0.65f)
                             : FMath::Lerp(1.08f,1.00f,(RetryT-0.65f)/0.35f);
 
-                        const float RCX=W-132.f*U+RetrySlide, RCY=82.f*U;
-                        const float RCW=214.f*U, RCH=104.f*U;
+                        const float RCX=W-132.f*U+RetrySlide, RCY=H-248.f*U;
+                        const float RCW=210.f*U, RCH=96.f*U;
                         {
-                            FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(RCX,RCY,RetryScale,4.5f));
+                            FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(RCX,RCY,RetryScale,3.5f));
                             DrawPopBadge(RCX,RCY,RCW,RCH,Ink,Gold,5.f,7.f,8.f);
-                            DrawRect(Scarlet, RCX-RCW*0.5f, RCY-RCH*0.5f, RCW, 10.f*U);
-                            DrawPopText(TEXT("다시하기"), RCX, RCY-14.f*U, true, 36.f, Gold, 4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
+                            DrawRect(Scarlet, RCX-RCW*0.5f, RCY-RCH*0.5f, RCW, 9.f*U);
+                            DrawPopText(TEXT("다시하기"), RCX, RCY-14.f*U, true, 34.f, Gold, 4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
 
                             const FString RKey=TEXT("R 키");
-                            const FVector2D RKeySz=MeasureText(RKey,MakeFont(true,19.f));
-                            const float PKW=RKeySz.X+28.f*U, PKH=RKeySz.Y+8.f*U;
-                            DrawPopBadge(RCX,RCY+28.f*U,PKW,PKH,Scarlet,Cream,2.5f,3.f,3.f);
-                            DrawPopText(RKey, RCX, RCY+28.f*U, true, 19.f, Cream, 2.f, Ink, 0.f, 0.f, 0.5f, 0.5f);
-
-                            DrawPopText(TEXT("1~0 스테이지 이동"), RCX, RCY+RCH*0.5f+20.f*U, false, 15.f, Cream, 2.8f, Ink, 2.f, 2.f, 0.5f, 0.5f);
+                            const FVector2D RKeySz=MeasureText(RKey,MakeFont(true,18.f));
+                            const float PKW=RKeySz.X+26.f*U, PKH=RKeySz.Y+8.f*U;
+                            DrawPopBadge(RCX,RCY+26.f*U,PKW,PKH,Scarlet,Cream,2.5f,3.f,3.f);
+                            DrawPopText(RKey, RCX, RCY+26.f*U, true, 18.f, Cream, 2.f, Ink, 0.f, 0.f, 0.5f, 0.5f);
                         }
 
-                        // Panel B (Bottom-Right): 다음 스테이지 [ENTER ▶]
+                        // Panel B (Bottom-Right Hero): 다음 스테이지 [ENTER ▶]
                         if(Elapsed >= ActionsStart+0.12)
                         {
                             const float NextT=FMath::Clamp((float)((Elapsed-(ActionsStart+0.12))/0.26),0.f,1.f);
-                            const float NextSlide=FMath::Lerp(210.f*U,0.f,1.f-FMath::Pow(1.f-NextT,3.f));
+                            const float NextSlide=FMath::Lerp(220.f*U,0.f,1.f-FMath::Pow(1.f-NextT,3.f));
                             const float NextScale=NextT<0.62f
                                 ? FMath::Lerp(0.65f,1.10f,NextT/0.62f)
                                 : FMath::Lerp(1.10f,1.00f,(NextT-0.62f)/0.38f);
@@ -657,26 +711,28 @@ void ACourierHUD::DrawHUD()
                                 ? (1.f+0.032f*FMath::Sin((float)(Elapsed-(ActionsStart+0.38))*5.2f))
                                 : 1.f;
 
-                            const float NCX=W-142.f*U+NextSlide, NCY=H-94.f*U;
-                            const float NCW=236.f*U, NCH=130.f*U;
+                            const float NCX=W-142.f*U+NextSlide, NCY=H-102.f*U;
+                            const float NCW=232.f*U, NCH=126.f*U;
                             {
-                                FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(NCX,NCY,NextScale,-4.f));
+                                FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(NCX,NCY,NextScale,-3.5f));
                                 DrawPopBadge(NCX,NCY,NCW,NCH,Ink,Mint,5.5f,8.f,9.f);
-                                DrawRect(Gold, NCX-NCW*0.5f, NCY-NCH*0.5f, NCW, 10.f*U);
+                                DrawRect(Gold, NCX-NCW*0.5f, NCY-NCH*0.5f, NCW, 9.f*U);
 
                                 const FString L1=(Course && P->Stage==10) ? TEXT("처음부터") : (Course ? TEXT("다음") : TEXT("캠페인"));
                                 const FString L2=(Course && P->Stage==10) ? TEXT("다시 배달") : (Course ? TEXT("스테이지") : TEXT("1번 시작"));
-                                DrawPopText(L1, NCX, NCY-32.f*U, true, 32.f, Mint,  4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
-                                DrawPopText(L2, NCX, NCY+4.f*U,  true, 34.f, Cream, 4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
+                                DrawPopText(L1, NCX, NCY-31.f*U, true, 31.f, Mint,  4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
+                                DrawPopText(L2, NCX, NCY+3.f*U,  true, 33.f, Cream, 4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
 
                                 const FString KeyStr=TEXT("ENTER ▶");
-                                const FVector2D KeySz=MeasureText(KeyStr,MakeFont(true,21.f));
+                                const FVector2D KeySz=MeasureText(KeyStr,MakeFont(true,20.f));
                                 const float KW=KeySz.X+28.f*U, KH=KeySz.Y+10.f*U;
-                                const float KCY=NCY+42.f*U;
+                                const float KCY=NCY+41.f*U;
                                 FScopedCanvasXform PulseXf(Canvas,MakeScaleRotateAround(NCX,KCY,IdlePulse,0.f));
                                 DrawPopBadge(NCX,KCY,KW,KH,Gold,Ink,3.f,4.f,4.f);
-                                DrawPopText(KeyStr,NCX,KCY,true,21.f,Ink,0.f,FLinearColor::Transparent,0.f,0.f,0.5f,0.5f);
+                                DrawPopText(KeyStr,NCX,KCY,true,20.f,Ink,0.f,FLinearColor::Transparent,0.f,0.f,0.5f,0.5f);
                             }
+
+                            DrawPopText(TEXT("1~0 스테이지 이동"), W-142.f*U, H-18.f*U, false, 15.f, Cream, 2.8f, Ink, 2.f, 2.f, 0.5f, 0.5f);
                         }
                     }
 

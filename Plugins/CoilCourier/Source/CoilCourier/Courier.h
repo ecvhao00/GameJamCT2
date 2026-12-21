@@ -13,6 +13,7 @@ class UMaterialInstanceDynamic;
 class UInputMappingContext;
 class USoundBase;
 class UPhysicalMaterial;
+class UAudioComponent;
 class UFont;
 class UTexture2D;
 
@@ -44,6 +45,9 @@ private:
     int32 LastTipIndex=INDEX_NONE;
     double TipChangedRealAt=-100.;
     double LastResetSeenRealAt=-100.;
+    double LastAudioFinishStamp=-1.;
+    bool bSfxSlide=false, bSfxBounce=false, bSfxLoom=false, bSfxSlam=false, bSfxIllust=false, bSfxBtn1=false, bSfxBtn2=false, bSfxResultBgm=false;
+    int32 LastTypedChars=0, LastDoneRows=0;
     void EnsureAssets();
     void LoadExternalTips();
     void UpdateRandomTip(const class ACourier* P,double RealNow);
@@ -105,6 +109,13 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CollarLEDMat;
     UPROPERTY() TObjectPtr<UInputMappingContext> Controls;
     UPROPERTY() TMap<FName,TObjectPtr<USoundBase>> Sounds;
+    UPROPERTY() TObjectPtr<UAudioComponent> BgmComp;
+    UPROPERTY() TObjectPtr<UAudioComponent> ChargeComp;
+    UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> ReboundSurfaces;
+    FName CurrentBgmName=NAME_None;
+    FVector LastBodyVel=FVector::ZeroVector;
+    double LastImpactSfxReal=-10.;
+    float CurrentBgmVol=0.28f, CurrentBgmPitch=1.f;
 
     UPROPERTY() TObjectPtr<AActor> Course;
     UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Surfaces;
@@ -204,7 +215,10 @@ private:
     void MakeMachine();
     void MakeCourse();
     void ApplyVista();
-    void Sound(FName Name);
+    bool UseAudio() const;
+    void Sound(FName Name,float Volume=0.65f,float Pitch=1.f);
+    void PlayBgm(FName TrackName,float FadeTime=0.35f);
+    void UpdateAudio(float Dt,double Now,double RealNow);
     void Look();
     double Tilt() const;
 };

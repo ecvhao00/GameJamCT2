@@ -147,6 +147,7 @@ void ACourier::MakeCourse()
     Rings.Reset();
     TimeVisuals.Reset();
     Surfaces.Reset();
+    ReboundSurfaces.Reset();
     CourseMaterials.Reset();
     Wall=Floor=nullptr;
     RoadMesh=HouseWallMesh=nullptr;
@@ -235,6 +236,7 @@ void ACourier::MakePractice(USceneComponent* Root)
     Rebound->bOverrideRestitutionCombineMode=true;
     Rebound->RestitutionCombineMode=EFrictionCombineMode::Max;
     Wall->SetPhysMaterialOverride(Rebound);
+    ReboundSurfaces.Add(Wall);
     Shape(Root,{493,238,57},{438,26,114},0xBF6249);
     Shape(Root,{493,238,109},{440,29,10},Cream);
     for(int I=0;I<4;++I) Shape(Root,{305.+125*I,238,57},{11,29,112},0x904338);
@@ -360,6 +362,8 @@ void ACourier::ApplyVista()
         Fog->SetStartDistance(T.FogStart);
         Fog->SetFogMaxOpacity(T.FogMax);
     }
+    if(!Finished())
+        PlayBgm(Vista==0 ? TEXT("BGM_City") : Vista==1 ? TEXT("BGM_Forest") : TEXT("BGM_Desert"),0.35f);
 }
 
 void ACourier::Scatter()
