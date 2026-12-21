@@ -16,6 +16,7 @@ namespace CourierTuning
     inline constexpr double FlipRate = 225.;
     inline constexpr double StartPush = 1.5; // One forward impulse in cm/s, once per run.
     inline constexpr float SlowFactor = .25f;
+    inline constexpr double SlowBudgetSeconds = 6.; // Real seconds per run, independent of SlowFactor.
 
     inline constexpr double DegreesPerFlip = 300.;
     inline constexpr int32 FlipPoints = 250;

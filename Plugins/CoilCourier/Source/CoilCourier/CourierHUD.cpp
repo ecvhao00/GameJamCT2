@@ -22,6 +22,8 @@ void ACourierHUD::DrawHUD()
     };
     const float Bottom=H/U;
     const auto Red=FLinearColor(1.f,.16f,.07f);
+    constexpr float FlipY=193.f;
+    const bool ShowFlips=P->Flips || P->Airborne();
     if(!P->Finished())
     {
         Box(0,18,226,67,Ink);
@@ -34,18 +36,33 @@ void ACourierHUD::DrawHUD()
         Box(480,82,270,40,Ink);
         Label(FString::Printf(TEXT("속력  %.2f  /  %.0f m/s"),Speed*.01,CourierTuning::FastArrival*.01),
             480,102,1.f,Speed>=CourierTuning::FastArrival?Gold:White);
-        Box(480,125,270,38,Ink);
-        Label(P->bSlow ? FString::Printf(TEXT("슬로우 모션   ×%.2f"),CourierTuning::SlowFactor)
-            : TEXT("왼쪽 Shift   슬로우 모션"),480,144,1.f,P->bSlow?Gold:White);
-        if(P->Flips || P->Airborne())
+        // The slow-motion reserve uses real seconds, separate from the bomb clock.
+        const double Left=P->SlowSecondsLeft;
+        const bool Empty=Left<=0.;
+        const FLinearColor Gauge=Left<=1. ? Red : P->bSlow ? Gold : Mint;
+        const FString SlowText=Empty ? TEXT("슬로우 소진") : P->bSlow
+            ? FString::Printf(TEXT("슬로우  ×%.2f"),CourierTuning::SlowFactor)
+            : FString(TEXT("왼쪽 Shift  슬로우"));
+        Box(480,125,270,65,Ink);
+        Label(SlowText,447,145,1.f,Empty || P->bSlow ? Gauge : White);
+        Label(FString::Printf(TEXT("%.1f초"),FMath::CeilToDouble(Left*10.)/10.),572,145,1.1f,Gauge);
+        constexpr float Width=238.f;
+        constexpr double Capacity=CourierTuning::SlowBudgetSeconds;
+        static_assert(Capacity>0.);
+        const float Fill=Width*FMath::Clamp(Left/Capacity,0.,1.);
+        Box(480,165,Width,12,FLinearColor(.085f,.14f,.21f));
+        if(Fill>0) Box(480-(Width-Fill)/2,165,Fill,12,Gauge);
+        for(int I=1;I<Capacity;++I)
+            Box(480-Width/2+Width*I/Capacity,165,2,12,Ink);
+        if(ShowFlips)
         {
-            Box(480,166,270,46,Ink);
+            Box(480,FlipY,270,46,Ink);
             Label(FString::Printf(TEXT("공중제비   %d회   +%d"),P->Flips,P->Flips*CourierTuning::FlipPoints),
-                480,186,1.05f,Mint);
+                480,FlipY+20,1.05f,Mint);
             if(P->bTrackingJump && !P->bBlown)
             {
-                const float Fill=270.f*FMath::Abs(P->FlipDegrees)/CourierTuning::DegreesPerFlip;
-                Box(345+Fill/2,207,Fill,5,Gold);
+                const float FlipFill=270.f*FMath::Abs(P->FlipDegrees)/CourierTuning::DegreesPerFlip;
+                Box(345+FlipFill/2,FlipY+41,FlipFill,5,Gold);
             }
         }
         if(!P->bBlown)
@@ -83,7 +100,7 @@ void ACourierHUD::DrawHUD()
     if(P->bSide && !P->Finished())
     {
         const double Yaw=FRotator::NormalizeAxis(P->CameraYaw);
-        const float Y=P->Flips || P->Airborne() ? 215.f : 166.f;
+        const float Y=ShowFlips ? FlipY+49 : FlipY;
         Box(480,Y,270,40,Ink);
         Label(FString::Printf(TEXT("방향  %.1f°  /  30°"),Yaw),480,Y+20,1.f,
             FMath::Abs(Yaw-30)<6?Mint:White);

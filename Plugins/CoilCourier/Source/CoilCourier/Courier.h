@@ -120,6 +120,7 @@ private:
     void SetSlowMotion(bool bEnable);
     bool bSlow=false, bTimeEligible=true;
     float NormalDilation=1.f;
+    double SlowSecondsLeft=0.;
     double StartedAt=0.;
     void ToggleTimer(double Now);
     void Button(int32 Flag, bool bPressed);

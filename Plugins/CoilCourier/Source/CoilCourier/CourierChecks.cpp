@@ -19,11 +19,36 @@ void ACourier::DriveChecks(float Dt)
     static const bool Photo=FParse::Param(FCommandLine::Get(),TEXT("CoilPhoto"));
     static const bool VistaPhoto=FParse::Param(FCommandLine::Get(),TEXT("CoilVistaPhoto"));
     static const bool CharPhoto=FParse::Param(FCommandLine::Get(),TEXT("CoilCharPhoto"));
-    if(!Check && !Photo && !VistaPhoto && !CharPhoto) return;
+    static const bool SlowClock=FParse::Param(FCommandLine::Get(),TEXT("CoilSlowClock"));
+    if(!Check && !Photo && !VistaPhoto && !CharPhoto && !SlowClock) return;
     static int Step=0,F=0,Bad=0;
     static double Mark=0;
     static FVector AirStart;
     ++F;
+    if(SlowClock)
+    {
+        // Run without -benchmark: compare the Shift interval against an independent wall clock.
+        static double Start=0., LastSlowFrame=0.;
+        const double WallNow=FPlatformTime::Seconds();
+        if(F==40)
+        {
+            Start=WallNow;
+            Held=Spring|SlowMotion;
+        }
+        else if(F>40 && (!bSlow || WallNow-Start>CourierTuning::SlowBudgetSeconds+2.))
+        {
+            // DriveChecks sees the switch back to normal one tick after it happened.
+            const double Used=LastSlowFrame-Start;
+            const bool Ok=!bSlow && SlowSecondsLeft==0. &&
+                FMath::IsNearlyEqual(Used,CourierTuning::SlowBudgetSeconds,.1) &&
+                FMath::IsNearlyEqual(UGameplayStatics::GetGlobalTimeDilation(this),1.f);
+            UE_LOG(LogTemp,Display,TEXT("COIL CLOCK %s wall=%.4f game=%.4f left=%.4f"),
+                Ok?TEXT("PASS"):TEXT("FAIL"),Used,GetWorld()->GetTimeSeconds()-StartedAt-Dt,SlowSecondsLeft);
+            FPlatformMisc::RequestExit(false);
+        }
+        LastSlowFrame=WallNow;
+        return;
+    }
     if(CharPhoto)
     {
 #if WITH_EDITOR
@@ -90,14 +115,17 @@ void ACourier::DriveChecks(float Dt)
         if(F>1280 && F<1301) Held=TurnRight;
         if(F==1340) Held=Retry;
         if(F==1350) Held=ToggleClock;
-        if(F>1360)
+        if(F>1360 && F<1660)
         {
             if(!LaunchCount && Tilt()<16.) Held=Spring|(F>1381?ForwardLean:0);
             else if(LaunchCount && !Flips) Held=ForwardLean;
             if(F>1470 && F<1560) Held|=SlowMotion;
             if(F==1540 || F==1650) FScreenshotRequest::RequestScreenshot(false);
         }
-        if(F>1660) FPlatformMisc::RequestExit(false);
+        if(F==1660) Held=Retry;
+        if(F>=1670) Held=Spring|SlowMotion;
+        if(F==1850 || F==2040) FScreenshotRequest::RequestScreenshot(false);
+        if(F>2050) FPlatformMisc::RequestExit(false);
         return;
     }
     static const int Hz=FMath::RoundToInt(1.f/Dt);
@@ -725,7 +753,7 @@ void ACourier::DriveChecks(float Dt)
             if(F==5) Held|=Retry;
             if(F==7)
             {
-                Expect(!bSlow && !bStarted && bClockEnabled && !Score.Total() &&
+                Expect(!bSlow && SlowSecondsLeft==6. && !bStarted && bClockEnabled && !Score.Total() &&
                     FMath::IsNearlyEqual(Dt,1.f/Hz,.0001f),TEXT("reset restores full speed and blocks held Shift"));
                 Next();
             }
@@ -799,6 +827,80 @@ void ACourier::DriveChecks(float Dt)
             }
             break;
         }
+        case 50:
+        {
+            // Hold Shift in the ready state, then keep holding it past exhaustion.
+            Held=SlowMotion;
+            if(F==Hz+1)
+            {
+                Expect(!bStarted && !bSlow && SlowSecondsLeft==6.,TEXT("ready Shift preserves the six second reserve"));
+                Mark=GetWorld()->GetRealTimeSeconds();
+            }
+            if(F>Hz) Held|=Spring;
+            if(F==7*Hz+1)
+                Expect(bSlow && SlowSecondsLeft>0. && FMath::IsNearlyEqual(Now-StartedAt,1.5,.001),
+                    TEXT("six real seconds advance game clock by 1.5 seconds"));
+            if(F==7*Hz+2)
+            {
+                UE_LOG(LogTemp,Display,TEXT("COIL RESERVE hz=%d used=%.4f left=%.4f game=%.4f"),
+                    Hz,GetWorld()->GetRealTimeSeconds()-Mark-1./Hz,SlowSecondsLeft,Now-StartedAt-Dt);
+                Expect(!bSlow && SlowSecondsLeft==0. && FMath::IsNearlyEqual(Dt,1.f/Hz,.0001f),
+                    TEXT("automatic normal speed at zero while held"));
+                Held=Spring;
+            }
+            if(F==7*Hz+6)
+            {
+                Expect(!bSlow && !SlowSecondsLeft,TEXT("repress cannot refill or reactivate"));
+                Held|=Retry;
+            }
+            if(F==7*Hz+7)
+            {
+                Expect(!bStarted && !bSlow && SlowSecondsLeft==6.,TEXT("R refills exhausted reserve"));
+                Held=0;
+            }
+            if(F==7*Hz+10)
+            {
+                Expect(bStarted && bSlow && SlowSecondsLeft>5. && SlowSecondsLeft<6.,TEXT("refilled reserve can be used"));
+                Next();
+            }
+            break;
+        }
+        case 51:
+            Held=Spring;
+            if(F<=2*Hz || F>3*Hz) Held|=SlowMotion;
+            if(F==Hz) Pickup->SetWorldLocation(CabinetCenter());
+            if(F==Hz+1) Pickup->SetRelativeLocation({355,0,413});
+            if(F==2*Hz+1) Held|=ToggleClock;
+            if(F==2*Hz+2)
+                Expect(!bSlow && !bClockEnabled && bConsumed && FMath::IsNearlyEqual(SlowSecondsLeft,4.,.001),
+                    TEXT("two seconds spent and no slow refill from pickup or F6"));
+            if(F==3*Hz+1)
+                Expect(!bSlow && FMath::IsNearlyEqual(SlowSecondsLeft,4.,.001),
+                    TEXT("released Shift preserves remaining seconds"));
+            if(F==4*Hz+2)
+                Expect(bSlow && !bClockEnabled && FMath::IsNearlyEqual(SlowSecondsLeft,3.,.001),
+                    TEXT("practice drains the same reserve after resume"));
+            if(F==7*Hz+2)
+            {
+                Expect(!bSlow && !SlowSecondsLeft && !bBlown && FMath::IsNearlyEqual(Dt,1.f/Hz,.0001f),
+                    TEXT("two plus four seconds exhaust the same reserve"));
+                Held|=ToggleClock;
+            }
+            if(F==7*Hz+3) Next();
+            break;
+        case 52:
+            Held=Spring|SlowMotion;
+            if(F==Hz) Deadline=Now;
+            if(F==2*Hz+2)
+                Expect(bBlown && bSlow && FMath::IsNearlyEqual(SlowSecondsLeft,4.,.001),
+                    TEXT("blast continues current slow reserve"));
+            if(F==6*Hz+2)
+            {
+                Expect(bBlown && !Finished() && !bSlow && !SlowSecondsLeft && FMath::IsNearlyEqual(Dt,1.f/Hz,.0001f),
+                    TEXT("slow expires during post-blast flight"));
+                Next();
+            }
+            break;
         default:
             UE_LOG(LogTemp,Display,TEXT("COIL END hz=%d failures=%d"),Hz,Bad);
             FPlatformMisc::RequestExit(false);

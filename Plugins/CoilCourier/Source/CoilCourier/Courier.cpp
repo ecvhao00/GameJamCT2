@@ -146,6 +146,7 @@ void ACourier::SetSlowMotion(bool bEnable)
 void ACourier::ResetRun()
 {
     SetSlowMotion(false);
+    SlowSecondsLeft=CourierTuning::SlowBudgetSeconds;
     LastLean=Flips=0;
     LeanHeld=FlipDegrees=StartedAt=0.;
     bTrackingJump=false;
@@ -277,7 +278,6 @@ void ACourier::Tick(float Dt)
     }
     AnimateBurst(Now);
     if(Finished()) return;
-    SetSlowMotion((Down&SlowMotion)!=0);
     const uint8 OldContact=Touch;
     if(!bBlown) UpdatePads();
     if(!bStarted)
@@ -290,6 +290,14 @@ void ACourier::Tick(float Dt)
         bTimeEligible=bClockEnabled;
         Deadline=bClockEnabled?Now+FrozenTime:0.;
     }
+    // Post-physics: the previous Shift state governed the frame that just elapsed.
+    // Charge that interval even on release, but never charge the initial press.
+    if(bSlow)
+    {
+        SlowSecondsLeft-=GetWorld()->GetTime().GetDeltaRealTimeSeconds();
+        if(SlowSecondsLeft<UE_SMALL_NUMBER) SlowSecondsLeft=0.;
+    }
+    SetSlowMotion((Down&SlowMotion)!=0 && SlowSecondsLeft>0.);
     if(!OldContact && Touch && Now-ReleasedAt>.25) Sound(TEXT("Latch"));
     if(!bBlown) TrackFlip();
     Resolve(Now,Dt,Down,Press,Release);
