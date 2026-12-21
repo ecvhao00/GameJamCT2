@@ -14,6 +14,8 @@
 #include "Fonts/FontMeasure.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -78,6 +80,89 @@ static FLinearColor SRGB(uint8 R,uint8 G,uint8 B,uint8 A=255)
 }
 } // namespace
 
+void ACourierHUD::LoadExternalTips()
+{
+    ExternalTips.Reset();
+    const FString Candidates[]={
+        FPaths::Combine(FPaths::ProjectDir(),TEXT("Docs/SpringDrop_Tips.txt")),
+        FPaths::Combine(FPaths::ProjectDir(),TEXT("Config/SpringDrop_Tips.txt")),
+        FPaths::Combine(FPaths::ProjectDir(),TEXT("SpringDrop_Tips.txt"))
+    };
+    for(const FString& Path : Candidates)
+    {
+        TArray<FString> Lines;
+        if(!FPaths::FileExists(Path) || !FFileHelper::LoadFileToStringArray(Lines,*Path)) continue;
+        for(FString Line : Lines)
+        {
+            if(Line.Len()>0 && Line[0]==0xFEFF) Line.RemoveAt(0);
+            Line.TrimStartAndEndInline();
+            if(Line.IsEmpty() || Line.StartsWith(TEXT("#")) || Line.StartsWith(TEXT("//"))) continue;
+            ExternalTips.AddUnique(Line);
+        }
+        if(ExternalTips.Num()>0) break;
+    }
+}
+
+void ACourierHUD::UpdateRandomTip(const ACourier* P,double RealNow)
+{
+    if(!P) return;
+    TArray<FString> Pool;
+    for(const FString& Ext : ExternalTips) Pool.AddUnique(Ext);
+
+    if(P->Stage>0 && P->Stage<=UE_ARRAY_COUNT(Stages::Layouts))
+        Pool.AddUnique(FString(Stages::Layouts[P->Stage-1].Hint));
+
+    static const TCHAR* BuiltinTips[]={
+        TEXT("WASD 기울기 · Space 충전 후 발사!"),
+        TEXT("공중에서 W/S 길게 눌러 아크로바틱 공중제비! (+250점)"),
+        TEXT("폭발하면 몸통만 날아갑니다! 넘어져도 끝까지 버텨보세요!"),
+        TEXT("한 발만 접지된 상태에서는 발사 속력이 70%로 줄고 회전력이 섞입니다."),
+        TEXT("W/S 기울이기 · A/D 회전 · Space 충전 후 놓기"),
+        TEXT("왼쪽 Shift로 한 판에 6초간 0.25배속 슬로우 모션을 쓸 수 있어요!"),
+        TEXT("Tab을 누르고 있으면 출발 전에도 전체 코스 지도를 살펴볼 수 있어요!"),
+        TEXT("F6으로 시간제한을 켜고 끄며 자유롭게 연습할 수 있어요!"),
+        TEXT("V 키로 도시 낮 · 숲과 호수 · 사막 석양 원경 테마를 바꿀 수 있어요!"),
+        TEXT("공중의 비눗방울 회중시계에 몸통이 닿으면 제한시간 +2초!"),
+        TEXT("도착 시 속력이 6 m/s 이상이면 고속 돌파 보너스 +200점!")
+    };
+    for(const TCHAR* Tip : BuiltinTips) Pool.AddUnique(FString(Tip));
+    if(Pool.IsEmpty()) return;
+
+    const bool bStageChanged=(LastTipPoolStage!=P->Stage);
+    if(bStageChanged)
+    {
+        LastTipPoolStage=P->Stage;
+        TipBag.Reset();
+        LastTipIndex=INDEX_NONE;
+    }
+
+    const bool bNewRun=(P->LastResetRealAt>LastResetSeenRealAt+0.01);
+    if(bNewRun) LastResetSeenRealAt=P->LastResetRealAt;
+
+    constexpr double TipInterval=5.5;
+    const double SinceChange=RealNow-TipChangedRealAt;
+    const bool bShouldRotate=CurrentTip.IsEmpty() || bStageChanged || (SinceChange>=TipInterval) || (bNewRun && SinceChange>=2.0);
+    if(!bShouldRotate) return;
+
+    if(TipBag.IsEmpty())
+    {
+        TipBag.Reserve(Pool.Num());
+        for(int32 I=0; I<Pool.Num(); ++I) TipBag.Add(I);
+        for(int32 I=TipBag.Num()-1; I>0; --I)
+        {
+            const int32 J=FMath::RandRange(0,I);
+            TipBag.Swap(I,J);
+        }
+        if(TipBag.Num()>1 && TipBag.Last()==LastTipIndex)
+            TipBag.Swap(0,TipBag.Num()-1);
+    }
+
+    const int32 Pick=FMath::Clamp(TipBag.Pop(),0,Pool.Num()-1);
+    LastTipIndex=Pick;
+    CurrentTip=Pool[Pick];
+    TipChangedRealAt=RealNow;
+}
+
 void ACourierHUD::EnsureAssets()
 {
     if(bAssetsLoaded) return;
@@ -113,6 +198,7 @@ void ACourierHUD::EnsureAssets()
     ResultBgTex=LoadObject<UTexture2D>(nullptr,TEXT("/CoilCourier/UI/Textures/T_UI_ResultBg.T_UI_ResultBg"));
     SuccessBurstTex=LoadObject<UTexture2D>(nullptr,TEXT("/CoilCourier/UI/Textures/T_UI_SuccessBurst.T_UI_SuccessBurst"));
     VictoryIllustTex=LoadObject<UTexture2D>(nullptr,TEXT("/CoilCourier/UI/Textures/T_UI_VictoryIllust.T_UI_VictoryIllust"));
+    LoadExternalTips();
 }
 
 void ACourierHUD::DrawHUD()
@@ -129,6 +215,7 @@ void ACourierHUD::DrawHUD()
     const float W=Canvas->SizeX, H=Canvas->SizeY;
     const float U=FMath::Min(W/1280.f,H/720.f);
     const double Now=GetWorld()->GetTimeSeconds();
+    const double RealNow=GetWorld()->GetRealTimeSeconds();
 
     // Spring Drop Hyper-Pop Palette (Dohna Dohna value/saturation, Spring Drop hues)
     const FLinearColor Scarlet     = SRGB(0xFF,0x24,0x38);
@@ -232,28 +319,27 @@ void ACourierHUD::DrawHUD()
     const Stages::FStage* Course=P->Stage ? &Stages::Layouts[P->Stage-1] : nullptr;
 
     // =========================================================================
-    // FINISHED STATES: 시안 4 (Delivery Success!!), 시안 6 (Slide + Bounce Result), 시안 5 (Delivery Failed..)
+    // FINISHED STATES: Delivery Failed.. (1s -> auto-wipe) OR Delivery Success!! + Choreographed Result
     // =========================================================================
     if(P->Finished())
     {
-        const double ElapsedSinceFinish=FMath::Max(0.,Now-P->FinishedAt);
+        const double Elapsed=FMath::Max(0.,RealNow-P->FinishedRealAt)+(P->Score.Base>0 ? P->ResultSkipOffset : 0.);
 
-        // --- DELIVERY FAILED (시안 5) ---
+        // --- DELIVERY FAILED (시안 5 + 1.0s auto-wipe countdown) ---
         if(P->Score.Base==0)
         {
-            // Subtle dark cinematic contrast wash so failure lettering pops over bright sky
-            DrawRect(SRGB(0x0A,0x0E,0x1E,0x4E),0.f,0.f,W,H);
+            DrawRect(SRGB(0x0A,0x0E,0x1E,0x52),0.f,0.f,W,H);
 
-            const float PopT=FMath::Clamp((float)(ElapsedSinceFinish/0.18),0.f,1.f);
+            const float PopT=FMath::Clamp((float)(Elapsed/0.18),0.f,1.f);
             const float PopScale=PopT<0.65f
                 ? FMath::Lerp(0.55f,1.08f,PopT/0.65f)
                 : FMath::Lerp(1.08f,1.00f,(PopT-0.65f)/0.35f);
 
-            const float CX=W*0.5f, CY=H*0.44f;
+            const float CX=W*0.5f, CY=H*0.43f;
             {
                 FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(CX,CY,PopScale,-6.5f));
-                DrawPopText(TEXT("Delivery"), CX, CY-54.f*U, true, 96.f, Cream,   8.5f, Ink, 9.f, 11.f, 0.5f, 0.5f);
-                DrawPopText(TEXT("Failed.."), CX, CY+44.f*U, true, 102.f, Scarlet, 9.0f, Ink, 9.f, 11.f, 0.5f, 0.5f);
+                DrawPopText(TEXT("Delivery"),  CX, CY-54.f*U, true, 96.f,  Cream,   8.5f, Ink, 9.f, 11.f, 0.5f, 0.5f);
+                DrawPopText(TEXT("Failed...."),CX, CY+44.f*U, true, 100.f, Scarlet, 9.0f, Ink, 9.f, 11.f, 0.5f, 0.5f);
             }
 
             // Failure reason comic badge ("사유 : ...")
@@ -265,7 +351,7 @@ void ACourierHUD::DrawHUD()
             const float TotalW=TagSz.X+WhySz.X;
             const float BoxW=TotalW+54.f*U;
             const float BoxH=FMath::Max(TagSz.Y,WhySz.Y)+22.f*U;
-            const float RX=CX, RY=H*0.68f;
+            const float RX=CX, RY=H*0.66f;
             {
                 FScopedCanvasXform Xf(Canvas,MakeRotateAround(RX,RY,-4.f));
                 DrawPopBadge(RX,RY,BoxW,BoxH,Ink,Scarlet,5.f,7.f,8.f);
@@ -274,341 +360,661 @@ void ACourierHUD::DrawHUD()
                 DrawPopText(Why, LeftX+TagSz.X,  RY, false, 31.f, Cream, 2.5f, Ink, 0.f, 0.f, 0.f, 0.5f);
             }
 
-            // Bottom retry hint badge ("R 키로 다시 도전!")
-            const FString RetryStr=TEXT("R 키로 다시 도전!");
-            const FVector2D RetrySz=MeasureText(RetryStr,MakeFont(true,25.f));
-            const float BX=CX, BY=H-46.f*U;
+            // Bottom auto-retry badge + 1.0s progress bar
+            const FString RetryStr=TEXT("잠시 후 다시 도전!  [R 즉시 재시작]");
+            const FVector2D RetrySz=MeasureText(RetryStr,MakeFont(true,22.f));
+            const float BX=CX, BY=H-52.f*U;
+            const float BarW=RetrySz.X+48.f*U, BarH=RetrySz.Y+24.f*U;
             {
                 FScopedCanvasXform Xf(Canvas,MakeRotateAround(BX,BY,-1.5f));
-                DrawPopBadge(BX,BY,RetrySz.X+44.f*U,RetrySz.Y+16.f*U,Gold,Ink,4.f,5.f,6.f);
-                DrawPopText(RetryStr, BX, BY, true, 25.f, Ink, 0.f, FLinearColor::Transparent, 0.f, 0.f, 0.5f, 0.5f);
-            }
-            return;
-        }
-
-        // --- DELIVERY SUCCESS! Phase 1: 시안 4 Splash (0.00s ~ 0.72s, stays behind slide until 1.28s) ---
-        constexpr double SlideStart=0.72;
-        constexpr double ImpactTime=1.00;   // Hits left edge!
-        constexpr double BounceEnd =1.26;   // Rebounds once ("퉁!") and settles full-screen!
-
-        if(ElapsedSinceFinish < BounceEnd)
-        {
-            const float PopT=FMath::Clamp((float)(ElapsedSinceFinish/0.16),0.f,1.f);
-            const float PopScale=PopT<0.60f
-                ? FMath::Lerp(0.45f,1.12f,PopT/0.60f)
-                : FMath::Lerp(1.12f,1.00f,(PopT-0.60f)/0.40f);
-
-            const float CX=W*0.5f, CY=H*0.48f;
-            if(SuccessBurstTex)
-            {
-                const float BW=840.f*U*PopScale, BH=420.f*U*PopScale;
-                Canvas->K2_DrawTexture(SuccessBurstTex,
-                    FVector2D(CX-BW*0.5f,CY-BH*0.5f),FVector2D(BW,BH),
-                    FVector2D::ZeroVector,FVector2D::UnitVector,
-                    FLinearColor::White,BLEND_Translucent,-3.f,FVector2D(0.5f,0.5f));
-            }
-            {
-                FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(CX,CY,PopScale,-7.f));
-                DrawPopText(TEXT("Delivery"),  CX, CY-52.f*U, true, 96.f,  Mint, 8.5f, Ink, 9.f, 11.f, 0.5f, 0.5f);
-                DrawPopText(TEXT("Success!!"), CX, CY+48.f*U, true, 108.f, Gold, 9.0f, Ink, 9.f, 11.f, 0.5f, 0.5f);
+                DrawPopBadge(BX,BY,BarW,BarH,Ink,Gold,4.f,5.f,6.f);
+                const float Prog=FMath::Clamp((float)(Elapsed/1.0),0.f,1.f);
+                DrawRect(Gold, BX-BarW*0.5f, BY+BarH*0.5f-7.f*U, BarW*Prog, 7.f*U);
+                DrawPopText(RetryStr, BX, BY-3.f*U, true, 22.f, Cream, 2.5f, Ink, 0.f, 0.f, 0.5f, 0.5f);
             }
         }
-
-        // --- DELIVERY SUCCESS! Phase 2: 시안 6 Full-Screen Result (slides right->left, 1 left-edge bounce "퉁!") ---
-        if(ElapsedSinceFinish >= SlideStart)
+        else
         {
-            float SlideOffsetX=0.f;
-            if(ElapsedSinceFinish < ImpactTime)
-            {
-                // Fast punchy snap from right edge (W) to left edge (0)
-                const float T=FMath::Clamp((float)((ElapsedSinceFinish-SlideStart)/(ImpactTime-SlideStart)),0.f,1.f);
-                SlideOffsetX=W*(1.f-FMath::Pow(T,2.2f));
-            }
-            else if(ElapsedSinceFinish < BounceEnd)
-            {
-                // Hits left edge -> rebounds right once ("퉁!") -> snaps back to fill 100% screen!
-                const float B=FMath::Clamp((float)((ElapsedSinceFinish-ImpactTime)/(BounceEnd-ImpactTime)),0.f,1.f);
-                SlideOffsetX=W*0.068f*FMath::Sin(UE_PI*B);
-            }
+            // --- DELIVERY SUCCESS! Phase 0: Splash (0.00s ~ 0.72s, behind slide until 1.26s) ---
+            constexpr double SlideStart=0.72;
+            constexpr double ImpactTime=1.00;   // Tone bg hits left edge!
+            constexpr double BounceEnd =1.26;   // Tone bg rebounds once ("퉁!") and settles!
 
-            FScopedCanvasXform SlideXf(Canvas,FTranslationMatrix(FVector(SlideOffsetX,0.,0.)));
+            if(Elapsed < BounceEnd)
+            {
+                const float PopT=FMath::Clamp((float)(Elapsed/0.16),0.f,1.f);
+                const float PopScale=PopT<0.60f
+                    ? FMath::Lerp(0.45f,1.12f,PopT/0.60f)
+                    : FMath::Lerp(1.12f,1.00f,(PopT-0.60f)/0.40f);
 
-            // 1. Unified seamless large-dot halftone background (NO center divider!)
-            if(ResultBgTex)
-            {
-                Canvas->K2_DrawTexture(ResultBgTex,
-                    FVector2D(0.f,0.f),FVector2D(W,H),
-                    FVector2D::ZeroVector,FVector2D::UnitVector,
-                    FLinearColor::White,BLEND_Translucent,0.f,FVector2D(0.5f,0.5f));
-            }
-            else
-            {
-                DrawRect(SRGB(0x13,0x1E,0x3E),0.f,0.f,W,H);
-            }
-
-            // 2. HUGE full-bleed character illustration (NO circular frame, NO vertical divider!)
-            if(VictoryIllustTex)
-            {
-                const float IllSize=740.f*U;
-                const float IllX=W-IllSize-22.f*U;
-                const float IllY=-16.f*U;
-                Canvas->K2_DrawTexture(VictoryIllustTex,
-                    FVector2D(IllX,IllY),FVector2D(IllSize,IllSize),
-                    FVector2D::ZeroVector,FVector2D::UnitVector,
-                    FLinearColor::White,BLEND_Translucent,-3.f,FVector2D(0.5f,0.5f));
-            }
-
-            // 3. LEFT SCORE HEADER ("점수" + "STAGE 01 클리어!")
-            const float LeftX=54.f*U;
-            {
-                FScopedCanvasXform Xf(Canvas,MakeRotateAround(LeftX+140.f*U,88.f*U,-4.f));
-                const FVector2D TitleSz=DrawPopText(TEXT("점수"),LeftX,40.f*U,true,90.f,Gold,7.5f,Scarlet,7.f,8.f,0.f,0.f);
-                const FString ClearTag=Course
-                    ? FString::Printf(TEXT("STAGE %02d 클리어!"),P->Stage)
-                    : FString(TEXT("연습 코스 클리어!"));
-                DrawPopText(ClearTag,LeftX+TitleSz.X+18.f*U,64.f*U,false,24.f,Mint,3.8f,Ink,3.f,4.f,0.f,0.f);
-            }
-
-            // 4. BORDERLESS TILTED SCORE BREAKDOWN ROWS (sum matches FCourierScore::Total() 100%!)
-            const FCourierScore& S=P->Score;
-            struct FRowData { FString Label; FString Value; FLinearColor NameCol; FLinearColor ValCol; };
-            TArray<FRowData> Rows;
-            Rows.Add({
-                P->bBlown ? TEXT("대폭발 딜리버리") : TEXT("퍼펙트 딜리버리"),
-                FString::Printf(TEXT("+%s"),*FormatComma(S.Base)),
-                ScarletLite, Gold
-            });
-            const int32 TimePts=S.TimeLeft+S.Duration;
-            Rows.Add({
-                P->bTimeEligible ? FString::Printf(TEXT("%.1f초 만에 도달"),S.Elapsed) : TEXT("시간 기록 (연습)"),
-                FString::Printf(TEXT("+%s"),*FormatComma(TimePts)),
-                Mint, Cream
-            });
-            Rows.Add({
-                FString::Printf(TEXT("아크로바틱 %d회"),P->Flips),
-                FString::Printf(TEXT("+%s"),*FormatComma(S.Stunts)),
-                Gold, Mint
-            });
-            if(S.Speed>0)
-            {
-                Rows.Add({
-                    FString::Printf(TEXT("고속 돌파 %.1fm/s"),S.ArrivalSpeed*0.01),
-                    FString::Printf(TEXT("+%s"),*FormatComma(S.Speed)),
-                    Cream, Gold
-                });
-            }
-
-            const float RowRightX=LeftX+575.f*U;
-            const float RowSpacing=(Rows.Num()>=4 ? 72.f : 86.f)*U;
-            const float RowStartY=(Rows.Num()>=4 ? 228.f : 254.f)*U;
-            {
-                FScopedCanvasXform Xf(Canvas,MakeRotateAround(LeftX+280.f*U,RowStartY+RowSpacing,-5.5f));
-                for(int32 I=0; I<Rows.Num(); ++I)
+                const float CX=W*0.5f, CY=H*0.48f;
+                if(SuccessBurstTex)
                 {
-                    const float RY=RowStartY+RowSpacing*I;
-                    DrawPopText(Rows[I].Label, LeftX+6.f*U, RY, false, 36.f, Rows[I].NameCol, 4.8f, Ink, 4.f, 5.f, 0.f, 0.5f);
-                    DrawPopText(Rows[I].Value, RowRightX,   RY, true,  46.f, Rows[I].ValCol,  5.5f, Ink, 5.f, 6.f, 1.f, 0.5f);
+                    const float BW=840.f*U*PopScale, BH=420.f*U*PopScale;
+                    Canvas->K2_DrawTexture(SuccessBurstTex,
+                        FVector2D(CX-BW*0.5f,CY-BH*0.5f),FVector2D(BW,BH),
+                        FVector2D::ZeroVector,FVector2D::UnitVector,
+                        FLinearColor::White,BLEND_Translucent,-3.f,FVector2D(0.5f,0.5f));
+                }
+                {
+                    FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(CX,CY,PopScale,-7.f));
+                    DrawPopText(TEXT("Delivery"),  CX, CY-52.f*U, true, 96.f,  Mint, 8.5f, Ink, 9.f, 11.f, 0.5f, 0.5f);
+                    DrawPopText(TEXT("Success!!"), CX, CY+48.f*U, true, 108.f, Gold, 9.0f, Ink, 9.f, 11.f, 0.5f, 0.5f);
                 }
             }
 
-            // 5. BOTTOM-LEFT TOTAL SCORE ("총점 : 1,250" + Scarlet comic swoosh underline)
-            const float TotalY=H-92.f*U;
+            // --- DELIVERY SUCCESS! Phase 1+: Tone Bg Slide -> Typing Rows -> Total Slam -> Illust Swoosh -> Actions ---
+            if(Elapsed >= SlideStart)
             {
-                FScopedCanvasXform Xf(Canvas,MakeRotateAround(LeftX+250.f*U,TotalY,-2.f));
-                const FVector2D LblSz=DrawPopText(TEXT("총점 :"),LeftX,TotalY,true,54.f,Cream,6.2f,Ink,5.f,6.f,0.f,0.5f);
-                DrawPopText(FormatComma(S.Total()),LeftX+LblSz.X+18.f*U,TotalY-4.f*U,true,84.f,Gold,7.2f,Scarlet,5.f,6.f,0.f,0.5f);
-                // Scarlet comic swoosh underline with ink drop-shadow
-                const float LineY=TotalY+48.f*U;
-                DrawRect(Ink,     LeftX, LineY+5.f*U, 540.f*U, 8.f*U);
-                DrawRect(Scarlet, LeftX, LineY,       540.f*U, 8.f*U);
-            }
+                float SlideOffsetX=0.f;
+                if(Elapsed < ImpactTime)
+                {
+                    const float T=FMath::Clamp((float)((Elapsed-SlideStart)/(ImpactTime-SlideStart)),0.f,1.f);
+                    SlideOffsetX=W*(1.f-FMath::Pow(T,2.2f));
+                }
+                else if(Elapsed < BounceEnd)
+                {
+                    const float B=FMath::Clamp((float)((Elapsed-ImpactTime)/(BounceEnd-ImpactTime)),0.f,1.f);
+                    SlideOffsetX=W*0.068f*FMath::Sin(UE_PI*B);
+                }
 
-            // 6. TOP-RIGHT FLOATING CORNER ACTION ("스테이지 선택" / "1~0 · R 재도전")
-            const float TRX=W-30.f*U, TRY=32.f*U;
-            {
-                FScopedCanvasXform Xf(Canvas,MakeRotateAround(TRX-80.f*U,TRY+50.f*U,5.f));
-                DrawPopText(TEXT("스테이지"),       TRX, TRY,         true,  38.f, Gold,  5.5f, Ink, 5.f, 6.f, 1.f, 0.f);
-                DrawPopText(TEXT("선택"),           TRX, TRY+40.f*U,  true,  38.f, Gold,  5.5f, Ink, 5.f, 6.f, 1.f, 0.f);
-                DrawPopText(TEXT("1~0 · R 재도전"), TRX, TRY+88.f*U,  false, 18.f, Cream, 3.2f, Ink, 2.f, 3.f, 1.f, 0.f);
-            }
+                // Pre-build breakdown rows so we know exact choreography timestamps
+                const FCourierScore& S=P->Score;
+                struct FRowData
+                {
+                    FString Label;
+                    FString Value;
+                    FLinearColor NameCol;
+                    FLinearColor ValCol;
+                    double RowStart=0., ValStart=0., ValEnd=0.;
+                };
+                TArray<FRowData> Rows;
+                Rows.Add({
+                    P->bBlown ? TEXT("대폭발 딜리버리") : TEXT("퍼펙트 딜리버리"),
+                    FString::Printf(TEXT("+%s"),*FormatComma(S.Base)),
+                    ScarletLite, Gold
+                });
+                const int32 TimePts=S.TimeLeft+S.Duration;
+                Rows.Add({
+                    P->bTimeEligible ? FString::Printf(TEXT("%.1f초 만에 도달"),S.Elapsed) : TEXT("시간 기록 (연습)"),
+                    FString::Printf(TEXT("+%s"),*FormatComma(TimePts)),
+                    Mint, Cream
+                });
+                Rows.Add({
+                    FString::Printf(TEXT("아크로바틱 %d회"),P->Flips),
+                    FString::Printf(TEXT("+%s"),*FormatComma(S.Stunts)),
+                    Gold, Mint
+                });
+                if(S.Speed>0)
+                {
+                    Rows.Add({
+                        FString::Printf(TEXT("고속 돌파 %.1fm/s"),S.ArrivalSpeed*0.01),
+                        FString::Printf(TEXT("+%s"),*FormatComma(S.Speed)),
+                        Cream, Gold
+                    });
+                }
 
-            // 7. BOTTOM-RIGHT FLOATING CORNER ACTION ("다음 스테이지" / "ENTER ▶")
-            const float BRX=W-30.f*U, BRY=H-36.f*U;
-            {
-                FScopedCanvasXform Xf(Canvas,MakeRotateAround(BRX-90.f*U,BRY-65.f*U,-4.f));
-                const FString L1=(Course && P->Stage==10) ? TEXT("처음부터") : TEXT("다음");
-                const FString L2=(Course && P->Stage==10) ? TEXT("다시 배달") : TEXT("스테이지");
-                DrawPopText(L1, BRX, BRY-140.f*U, true, 46.f, Mint, 6.0f, Ink, 5.f, 6.f, 1.f, 0.f);
-                DrawPopText(L2, BRX, BRY-94.f*U,  true, 46.f, Mint, 6.0f, Ink, 5.f, 6.f, 1.f, 0.f);
+                constexpr double HeaderStart=BounceEnd;      // 1.26s
+                constexpr double HeaderDur  =0.14;
+                constexpr double CharStep   =0.028;
+                double Cursor=HeaderStart+HeaderDur;         // 1.40s
+                for(FRowData& Row : Rows)
+                {
+                    Row.RowStart=Cursor;
+                    const double LabelDur=FMath::Max(0.16,Row.Label.Len()*CharStep);
+                    Row.ValStart=Row.RowStart+LabelDur+0.05;
+                    const double ValDur=FMath::Max(0.10,Row.Value.Len()*CharStep);
+                    Row.ValEnd=Row.ValStart+ValDur;
+                    Cursor=Row.ValEnd+0.09;
+                }
+                const double TypingEnd   = Cursor;
+                const double TotalStart  = TypingEnd+0.10;   // "총점 :" + underline whip in
+                const double SlamStart   = TotalStart+0.08;  // Total number pops HUGE -> slams down!
+                const double SlamHit     = SlamStart+0.36;   // Exact "딱!" impact moment
+                const double IllustStart = SlamHit+0.22;     // Victory illust right->left swoosh ("슉~")
+                const double ActionsStart= IllustStart+0.30; // Retry & Next Stage panels pop in
 
-                const FString KeyStr=TEXT("ENTER ▶");
-                const FVector2D KeySz=MeasureText(KeyStr,MakeFont(true,20.f));
-                const float KW=KeySz.X+24.f*U, KH=KeySz.Y+10.f*U;
-                const float KCX=BRX-KW*0.5f, KCY=BRY-22.f*U;
-                DrawPopBadge(KCX,KCY,KW,KH,Gold,Ink,3.f,4.f,4.f);
-                DrawPopText(KeyStr,KCX,KCY,true,20.f,Ink,0.f,FLinearColor::Transparent,0.f,0.f,0.5f,0.5f);
+                // Micro screen shake on Total Score "딱지치기" slam impact!
+                float ShakeX=0.f, ShakeY=0.f;
+                if(Elapsed >= SlamHit && Elapsed < SlamHit+0.22)
+                {
+                    const float ST=(float)((Elapsed-SlamHit)/0.22);
+                    const float Decay=FMath::Square(1.f-ST);
+                    ShakeX=FMath::Sin((float)(Elapsed-SlamHit)*95.f)*11.f*U*Decay;
+                    ShakeY=FMath::Cos((float)(Elapsed-SlamHit)*120.f)*9.f*U*Decay;
+                }
+
+                FScopedCanvasXform SlideXf(Canvas,FTranslationMatrix(FVector(SlideOffsetX+ShakeX,ShakeY,0.)));
+
+                // 1. Unified seamless large-dot halftone background (drawn with bleed so screen shake shows no seams)
+                if(ResultBgTex)
+                {
+                    const float Bleed=16.f*U;
+                    Canvas->K2_DrawTexture(ResultBgTex,
+                        FVector2D(-Bleed,-Bleed),FVector2D(W+Bleed*2.f,H+Bleed*2.f),
+                        FVector2D::ZeroVector,FVector2D::UnitVector,
+                        FLinearColor::White,BLEND_Translucent,0.f,FVector2D(0.5f,0.5f));
+                }
+                else
+                {
+                    DrawRect(SRGB(0x13,0x1E,0x3E),-16.f*U,-16.f*U,W+32.f*U,H+32.f*U);
+                }
+
+                // Only start drawing result contents AFTER the tone background slide & bounce completes!
+                if(Elapsed >= BounceEnd)
+                {
+                    // 2. PHASE 4: Victory Illustration right->left swoosh ("슉~")
+                    if(VictoryIllustTex && Elapsed >= IllustStart)
+                    {
+                        const float IllSize=740.f*U;
+                        const float TargetX=W-IllSize-22.f*U;
+                        const float TargetY=-16.f*U;
+                        const float IP=FMath::Clamp((float)((Elapsed-IllustStart)/0.36),0.f,1.f);
+                        float CurX=TargetX;
+                        float CurRot=-3.f;
+                        if(IP<0.68f)
+                        {
+                            const float T=IP/0.68f;
+                            const float Ease=1.f-FMath::Pow(1.f-T,4.f);
+                            CurX=FMath::Lerp(TargetX+780.f*U,TargetX-26.f*U,Ease);
+                            CurRot=FMath::Lerp(8.f,-5.5f,Ease);
+                        }
+                        else
+                        {
+                            const float T=(IP-0.68f)/0.32f;
+                            const float Ease=1.f-FMath::Square(1.f-T);
+                            CurX=FMath::Lerp(TargetX-26.f*U,TargetX,Ease);
+                            CurRot=FMath::Lerp(-5.5f,-3.f,Ease);
+                        }
+
+                        // Horizontal comic swoosh speed lines trailing behind the incoming illustration
+                        if(IP<0.75f)
+                        {
+                            const float Fade=1.f-(IP/0.75f);
+                            const float LineYs[5]={115.f,225.f,350.f,475.f,590.f};
+                            const float LineLens[5]={340.f,470.f,520.f,420.f,310.f};
+                            for(int32 L=0; L<5; ++L)
+                            {
+                                const float LW=LineLens[L]*U*Fade;
+                                const float LX=FMath::Clamp(CurX+IllSize*0.52f+(L%2?55.f:-25.f)*U,W*0.42f,W-LW);
+                                const float LY=LineYs[L]*U;
+                                const float LH=(L%2?7.f:11.f)*U*Fade;
+                                FLinearColor SC=(L%2==0) ? Cream : Mint;
+                                SC.A=0.82f*Fade;
+                                DrawRect(SC,LX,LY,LW,LH);
+                            }
+                        }
+
+                        Canvas->K2_DrawTexture(VictoryIllustTex,
+                            FVector2D(CurX,TargetY),FVector2D(IllSize,IllSize),
+                            FVector2D::ZeroVector,FVector2D::UnitVector,
+                            FLinearColor::White,BLEND_Translucent,CurRot,FVector2D(0.5f,0.5f));
+                    }
+
+                    // 3. LEFT SCORE HEADER ("점수" + "STAGE 01 클리어!")
+                    const float LeftX=54.f*U;
+                    {
+                        const float HT=FMath::Clamp((float)((Elapsed-HeaderStart)/HeaderDur),0.f,1.f);
+                        const float HScale=HT<0.65f
+                            ? FMath::Lerp(0.55f,1.08f,HT/0.65f)
+                            : FMath::Lerp(1.08f,1.00f,(HT-0.65f)/0.35f);
+                        FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(LeftX+140.f*U,88.f*U,HScale,-4.f));
+                        const FVector2D TitleSz=DrawPopText(TEXT("점수"),LeftX,40.f*U,true,90.f,Gold,7.5f,Scarlet,7.f,8.f,0.f,0.f);
+                        const FString ClearTag=Course
+                            ? FString::Printf(TEXT("STAGE %02d 클리어!"),P->Stage)
+                            : FString(TEXT("연습 코스 클리어!"));
+                        DrawPopText(ClearTag,LeftX+TitleSz.X+18.f*U,64.f*U,false,24.f,Mint,3.8f,Ink,3.f,4.f,0.f,0.f);
+                    }
+
+                    // 4. PHASE 2: TYPEWRITER SCORE BREAKDOWN ROWS (top -> bottom)
+                    const float RowRightX=LeftX+575.f*U;
+                    const float RowSpacing=(Rows.Num()>=4 ? 72.f : 86.f)*U;
+                    const float RowStartY=(Rows.Num()>=4 ? 228.f : 254.f)*U;
+                    {
+                        FScopedCanvasXform Xf(Canvas,MakeRotateAround(LeftX+280.f*U,RowStartY+RowSpacing,-5.5f));
+                        const FSlateFontInfo ValFontInfo=MakeFont(true,46.f);
+                        for(int32 I=0; I<Rows.Num(); ++I)
+                        {
+                            const FRowData& Row=Rows[I];
+                            if(Elapsed < Row.RowStart) break;
+                            const float RY=RowStartY+RowSpacing*I;
+
+                            // Typewriter label (left -> right)
+                            const int32 VisL=FMath::Clamp(FMath::FloorToInt((Elapsed-Row.RowStart)/CharStep)+1,0,Row.Label.Len());
+                            const FString TypedLabel=Row.Label.Left(VisL);
+                            const FVector2D TypedLSz=DrawPopText(TypedLabel, LeftX+6.f*U, RY, false, 36.f, Row.NameCol, 4.8f, Ink, 4.f, 5.f, 0.f, 0.5f);
+                            if(VisL < Row.Label.Len())
+                            {
+                                // Crisp comic typewriter caret block while typing label
+                                const float CX=LeftX+6.f*U+TypedLSz.X+5.f*U;
+                                DrawRect(Ink,  CX-2.f*U, RY-19.f*U, 13.f*U, 38.f*U);
+                                DrawRect(Gold, CX,       RY-17.f*U,  9.f*U, 34.f*U);
+                            }
+
+                            // Typewriter value (left -> right inside final right-aligned slot so zero jitter)
+                            if(Elapsed >= Row.ValStart)
+                            {
+                                const int32 VisV=FMath::Clamp(FMath::FloorToInt((Elapsed-Row.ValStart)/CharStep)+1,0,Row.Value.Len());
+                                const FString TypedVal=Row.Value.Left(VisV);
+                                const FVector2D FullVSz=MeasureText(Row.Value,ValFontInfo);
+                                const float ValLeftX=RowRightX-FullVSz.X;
+
+                                float VScale=1.f;
+                                if(VisV==Row.Value.Len() && Elapsed < Row.ValEnd+0.14)
+                                {
+                                    const float PT=(float)((Elapsed-Row.ValEnd)/0.14);
+                                    VScale=FMath::Lerp(1.18f,1.00f,1.f-FMath::Square(1.f-PT));
+                                }
+                                FScopedCanvasXform PopXf(Canvas,MakeScaleRotateAround(ValLeftX+FullVSz.X*0.5f,RY,VScale,0.f));
+                                const FVector2D TypedVSz=DrawPopText(TypedVal, ValLeftX, RY, true, 46.f, Row.ValCol, 5.5f, Ink, 5.f, 6.f, 0.f, 0.5f);
+                                if(VisV < Row.Value.Len())
+                                {
+                                    const float CX=ValLeftX+TypedVSz.X+4.f*U;
+                                    DrawRect(Ink,  CX-2.f*U, RY-21.f*U, 13.f*U, 42.f*U);
+                                    DrawRect(Mint, CX,       RY-19.f*U,  9.f*U, 38.f*U);
+                                }
+                            }
+                        }
+                    }
+
+                    // 5. PHASE 5: RETRY ("다시하기") & NEXT STAGE ("다음 스테이지") POP-ART ACTION PANELS
+                    // Drawn before Total Slam (when huge) and after Illustration so they frame the corners cleanly!
+                    if(Elapsed >= ActionsStart)
+                    {
+                        // Panel A (Top-Right): 다시하기 [R]
+                        const float RetryT=FMath::Clamp((float)((Elapsed-ActionsStart)/0.24),0.f,1.f);
+                        const float RetrySlide=FMath::Lerp(190.f*U,0.f,1.f-FMath::Pow(1.f-RetryT,3.f));
+                        const float RetryScale=RetryT<0.65f
+                            ? FMath::Lerp(0.68f,1.08f,RetryT/0.65f)
+                            : FMath::Lerp(1.08f,1.00f,(RetryT-0.65f)/0.35f);
+
+                        const float RCX=W-132.f*U+RetrySlide, RCY=82.f*U;
+                        const float RCW=214.f*U, RCH=104.f*U;
+                        {
+                            FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(RCX,RCY,RetryScale,4.5f));
+                            DrawPopBadge(RCX,RCY,RCW,RCH,Ink,Gold,5.f,7.f,8.f);
+                            DrawRect(Scarlet, RCX-RCW*0.5f, RCY-RCH*0.5f, RCW, 10.f*U);
+                            DrawPopText(TEXT("다시하기"), RCX, RCY-14.f*U, true, 36.f, Gold, 4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
+
+                            const FString RKey=TEXT("R 키");
+                            const FVector2D RKeySz=MeasureText(RKey,MakeFont(true,19.f));
+                            const float PKW=RKeySz.X+28.f*U, PKH=RKeySz.Y+8.f*U;
+                            DrawPopBadge(RCX,RCY+28.f*U,PKW,PKH,Scarlet,Cream,2.5f,3.f,3.f);
+                            DrawPopText(RKey, RCX, RCY+28.f*U, true, 19.f, Cream, 2.f, Ink, 0.f, 0.f, 0.5f, 0.5f);
+
+                            DrawPopText(TEXT("1~0 스테이지 이동"), RCX, RCY+RCH*0.5f+20.f*U, false, 15.f, Cream, 2.8f, Ink, 2.f, 2.f, 0.5f, 0.5f);
+                        }
+
+                        // Panel B (Bottom-Right): 다음 스테이지 [ENTER ▶]
+                        if(Elapsed >= ActionsStart+0.12)
+                        {
+                            const float NextT=FMath::Clamp((float)((Elapsed-(ActionsStart+0.12))/0.26),0.f,1.f);
+                            const float NextSlide=FMath::Lerp(210.f*U,0.f,1.f-FMath::Pow(1.f-NextT,3.f));
+                            const float NextScale=NextT<0.62f
+                                ? FMath::Lerp(0.65f,1.10f,NextT/0.62f)
+                                : FMath::Lerp(1.10f,1.00f,(NextT-0.62f)/0.38f);
+                            const float IdlePulse=(NextT>=1.f)
+                                ? (1.f+0.032f*FMath::Sin((float)(Elapsed-(ActionsStart+0.38))*5.2f))
+                                : 1.f;
+
+                            const float NCX=W-142.f*U+NextSlide, NCY=H-94.f*U;
+                            const float NCW=236.f*U, NCH=130.f*U;
+                            {
+                                FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(NCX,NCY,NextScale,-4.f));
+                                DrawPopBadge(NCX,NCY,NCW,NCH,Ink,Mint,5.5f,8.f,9.f);
+                                DrawRect(Gold, NCX-NCW*0.5f, NCY-NCH*0.5f, NCW, 10.f*U);
+
+                                const FString L1=(Course && P->Stage==10) ? TEXT("처음부터") : (Course ? TEXT("다음") : TEXT("캠페인"));
+                                const FString L2=(Course && P->Stage==10) ? TEXT("다시 배달") : (Course ? TEXT("스테이지") : TEXT("1번 시작"));
+                                DrawPopText(L1, NCX, NCY-32.f*U, true, 32.f, Mint,  4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
+                                DrawPopText(L2, NCX, NCY+4.f*U,  true, 34.f, Cream, 4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
+
+                                const FString KeyStr=TEXT("ENTER ▶");
+                                const FVector2D KeySz=MeasureText(KeyStr,MakeFont(true,21.f));
+                                const float KW=KeySz.X+28.f*U, KH=KeySz.Y+10.f*U;
+                                const float KCY=NCY+42.f*U;
+                                FScopedCanvasXform PulseXf(Canvas,MakeScaleRotateAround(NCX,KCY,IdlePulse,0.f));
+                                DrawPopBadge(NCX,KCY,KW,KH,Gold,Ink,3.f,4.f,4.f);
+                                DrawPopText(KeyStr,NCX,KCY,true,21.f,Ink,0.f,FLinearColor::Transparent,0.f,0.f,0.5f,0.5f);
+                            }
+                        }
+                    }
+
+                    // 6. PHASE 3: BOTTOM-LEFT TOTAL SCORE ("총점 :" + HUGE ZOOM -> 딱지치기 SLAM!)
+                    if(Elapsed >= TotalStart)
+                    {
+                        const float TotalY=H-92.f*U;
+                        const float LblT=FMath::Clamp((float)((Elapsed-TotalStart)/0.12),0.f,1.f);
+                        const float LblEase=1.f-FMath::Pow(1.f-LblT,3.f);
+
+                        // Measure label & resting number center
+                        const FString TotalStr=FormatComma(S.Total());
+                        const FVector2D LblSz=MeasureText(TEXT("총점 :"),MakeFont(true,54.f));
+                        const FVector2D NumSz=MeasureText(TotalStr,MakeFont(true,84.f));
+                        const float RestNumCX=LeftX+LblSz.X+18.f*U+NumSz.X*0.5f;
+                        const float RestNumCY=TotalY-4.f*U;
+
+                        // Draw "총점 :" + Scarlet swoosh underline (flashes Gold on slam hit!)
+                        {
+                            const float SlideL=FMath::Lerp(-65.f*U,0.f,LblEase);
+                            FScopedCanvasXform Xf(Canvas,MakeRotateAround(LeftX+250.f*U,TotalY,-2.f));
+                            DrawPopText(TEXT("총점 :"),LeftX+SlideL,TotalY,true,54.f,Cream,6.2f,Ink,5.f,6.f,0.f,0.5f);
+
+                            const float LineW=540.f*U*LblEase;
+                            const bool bFlash=(Elapsed >= SlamHit && Elapsed < SlamHit+0.12);
+                            const float KickY=bFlash ? 4.f*U : 0.f;
+                            const float LineY=TotalY+48.f*U+KickY;
+                            DrawRect(Ink,                 LeftX, LineY+5.f*U, LineW, 8.f*U);
+                            DrawRect(bFlash?Gold:Scarlet, LeftX, LineY,       LineW, 8.f*U);
+                        }
+
+                        // Impact shockwave burst rays radiating from total score at SlamHit!
+                        if(Elapsed >= SlamHit && Elapsed < SlamHit+0.30)
+                        {
+                            const float BT=(float)((Elapsed-SlamHit)/0.30);
+                            const float OutEase=1.f-FMath::Pow(1.f-BT,3.f);
+                            const float Fade=1.f-BT;
+                            constexpr int32 NRays=10;
+                            for(int32 R=0; R<NRays; ++R)
+                            {
+                                const float Deg=R*(360.f/NRays)+14.f;
+                                const float Rad=FMath::DegreesToRadians(Deg);
+                                const float Dist=FMath::Lerp(52.f*U,215.f*U,OutEase);
+                                const float RX=RestNumCX+FMath::Cos(Rad)*Dist;
+                                const float RY=RestNumCY+FMath::Sin(Rad)*Dist;
+                                const float RW=FMath::Lerp(46.f*U,12.f*U,BT);
+                                const float RH=FMath::Lerp(13.f*U,3.f*U,BT);
+                                FLinearColor Col=(R%3==0) ? Gold : (R%3==1 ? Mint : Scarlet);
+                                Col.A=Fade;
+                                FLinearColor OutInk=Ink;
+                                OutInk.A=Fade;
+                                FScopedCanvasXform RayXf(Canvas,MakeRotateAround(RX,RY,Deg));
+                                DrawRect(OutInk,RX-RW*0.5f-2.f*U,RY-RH*0.5f-2.f*U,RW+4.f*U,RH+4.f*U);
+                                DrawRect(Col,   RX-RW*0.5f,      RY-RH*0.5f,      RW,     RH);
+                            }
+                        }
+
+                        // Total Score Number: HUGE Loom -> Slam Down ("딱지치기") -> Elastic Rebound!
+                        if(Elapsed >= SlamStart)
+                        {
+                            const double T=Elapsed-SlamStart;
+                            const float BigCX=W*0.36f;
+                            const float BigCY=H*0.50f;
+                            float DrawCX=RestNumCX, DrawCY=RestNumCY;
+                            float Scale=1.f, RotDeg=-2.f;
+                            float ShdX=5.f, ShdY=6.f;
+                            FLinearColor ShdCol=Scarlet;
+
+                            if(T < 0.11)
+                            {
+                                // Rapid pop-swell to HUGE size (cocked back like a ddakji card!)
+                                const float P1=FMath::Clamp((float)(T/0.11),0.f,1.f);
+                                const float E=1.f-FMath::Pow(1.f-P1,3.f);
+                                Scale=FMath::Lerp(0.45f,3.30f,E);
+                                DrawCX=BigCX; DrawCY=BigCY;
+                                RotDeg=FMath::Lerp(-14.f,10.f,E);
+                                ShdX=26.f; ShdY=34.f; ShdCol=Ink;
+                            }
+                            else if(T < 0.24)
+                            {
+                                // Dramatic giant hang-time hover with anticipation tremble
+                                const float P2=(float)((T-0.11)/0.13);
+                                Scale=FMath::Lerp(3.30f,3.10f,P2);
+                                DrawCX=BigCX+FMath::Sin((float)T*130.f)*2.5f*U;
+                                DrawCY=BigCY+FMath::Cos((float)T*150.f)*2.0f*U;
+                                RotDeg=10.f;
+                                ShdX=26.f; ShdY=34.f; ShdCol=Ink;
+                            }
+                            else if(T < 0.36)
+                            {
+                                // THE SLAM! Cubic ease-in plummet straight onto resting position!
+                                const float P3=FMath::Clamp((float)((T-0.24)/0.12),0.f,1.f);
+                                const float E=P3*P3*P3;
+                                Scale=FMath::Lerp(3.10f,0.84f,E);
+                                DrawCX=FMath::Lerp(BigCX,RestNumCX,E);
+                                DrawCY=FMath::Lerp(BigCY,RestNumCY,E);
+                                RotDeg=FMath::Lerp(10.f,-5.5f,E);
+                                ShdX=FMath::Lerp(26.f,5.f,E);
+                                ShdY=FMath::Lerp(34.f,6.f,E);
+                                ShdCol=P3>0.82f ? Scarlet : Ink;
+                            }
+                            else if(T < 0.62)
+                            {
+                                // Elastic "딱!" impact rebound & settle!
+                                const float P4=FMath::Clamp((float)((T-0.36)/0.26),0.f,1.f);
+                                if(P4 < 0.42f)
+                                {
+                                    const float Q=P4/0.42f;
+                                    Scale=FMath::Lerp(0.84f,1.14f,1.f-FMath::Square(1.f-Q));
+                                    RotDeg=FMath::Lerp(-5.5f,-0.8f,Q);
+                                }
+                                else if(P4 < 0.74f)
+                                {
+                                    const float Q=(P4-0.42f)/0.32f;
+                                    Scale=FMath::Lerp(1.14f,0.97f,Q);
+                                    RotDeg=FMath::Lerp(-0.8f,-2.5f,Q);
+                                }
+                                else
+                                {
+                                    const float Q=(P4-0.74f)/0.26f;
+                                    Scale=FMath::Lerp(0.97f,1.00f,Q);
+                                    RotDeg=FMath::Lerp(-2.5f,-2.0f,Q);
+                                }
+                            }
+
+                            FScopedCanvasXform SlamXf(Canvas,MakeScaleRotateAround(DrawCX,DrawCY,Scale,RotDeg));
+                            DrawPopText(TotalStr,DrawCX,DrawCY,true,84.f,Gold,7.2f,ShdCol,ShdX,ShdY,0.5f,0.5f);
+                        }
+                    }
+                }
             }
         }
-        return;
     }
-
-    // =========================================================================
-    // IN-GAME MINIMAL BORDERLESS HUD (시안 1, 시안 2, 시안 3 — Tab 지도도 동일 UI 통합!)
-    // =========================================================================
-
-    // 1. TOP-LEFT: Borderless tilted STAGE 01 + Subtitle (NO boxes or pill borders!)
+    else
     {
-        const float SX=28.f*U, SY=18.f*U;
-        FScopedCanvasXform Xf(Canvas,MakeRotateAround(SX+110.f*U,SY+40.f*U,-3.5f));
-        if(Course)
-        {
-            const FString Prefix=TEXT("STAGE ");
-            const FString Num=FString::Printf(TEXT("%02d"),P->Stage);
-            const FVector2D PreSz=DrawPopText(Prefix,SX,SY,true,46.f,Scarlet,5.5f,Ink,5.f,6.f,0.f,0.f);
-            DrawPopText(Num,SX+PreSz.X,SY,true,46.f,Gold,5.5f,Ink,5.f,6.f,0.f,0.f);
-            DrawPopText(Course->Title,SX+6.f*U,SY+50.f*U,false,23.f,Cream,3.8f,Ink,3.f,4.f,0.f,0.f);
-        }
-        else
-        {
-            const FVector2D PreSz=DrawPopText(TEXT("연습 "),SX,SY,true,44.f,Scarlet,5.5f,Ink,5.f,6.f,0.f,0.f);
-            DrawPopText(TEXT("코스"),SX+PreSz.X,SY,true,44.f,Gold,5.5f,Ink,5.f,6.f,0.f,0.f);
-            DrawPopText(P->bSide?TEXT("오른쪽 30°"):TEXT("정면 7 m"),SX+6.f*U,SY+50.f*U,false,23.f,Cream,3.8f,Ink,3.f,4.f,0.f,0.f);
-        }
-    }
+        // =========================================================================
+        // IN-GAME MINIMAL BORDERLESS HUD (시안 1, 시안 2, 시안 3 — Tab 지도도 동일 UI 통합!)
+        // =========================================================================
 
-    // 2. TOP-CENTER: Borderless giant 10.00 timer (+2.00 popup in 시안 2, 0.00 + Don't give up! in 시안 3)
-    {
-        const float TX=W*0.5f, TY=12.f*U;
-        const bool bTimed=P->bClockEnabled;
-        const double Rem=P->Remaining();
-        const bool bDanger=P->bBlown || (bTimed && Rem<=3.0);
-
+        // 1. TOP-LEFT: Borderless tilted STAGE 01 + Subtitle
         {
-            FScopedCanvasXform Xf(Canvas,MakeRotateAround(TX,TY+38.f*U,-2.f));
-            if(bTimed)
+            const float SX=28.f*U, SY=18.f*U;
+            FScopedCanvasXform Xf(Canvas,MakeRotateAround(SX+110.f*U,SY+40.f*U,-3.5f));
+            if(Course)
             {
-                const FString ClockStr=P->bBlown ? TEXT("0.00") : FString::Printf(TEXT("%.2f"),Rem);
-                DrawPopText(ClockStr,TX,TY,true,74.f,bDanger?Scarlet:Cream,7.0f,bDanger?Gold:Scarlet,6.f,7.f,0.5f,0.f);
+                const FString Prefix=TEXT("STAGE ");
+                const FString Num=FString::Printf(TEXT("%02d"),P->Stage);
+                const FVector2D PreSz=DrawPopText(Prefix,SX,SY,true,46.f,Scarlet,5.5f,Ink,5.f,6.f,0.f,0.f);
+                DrawPopText(Num,SX+PreSz.X,SY,true,46.f,Gold,5.5f,Ink,5.f,6.f,0.f,0.f);
+                DrawPopText(Course->Title,SX+6.f*U,SY+50.f*U,false,23.f,Cream,3.8f,Ink,3.f,4.f,0.f,0.f);
             }
             else
             {
-                DrawPopText(TEXT("무제한"),TX,TY+6.f*U,true,56.f,Mint,6.5f,Ink,5.f,6.f,0.5f,0.f);
+                const FVector2D PreSz=DrawPopText(TEXT("연습 "),SX,SY,true,44.f,Scarlet,5.5f,Ink,5.f,6.f,0.f,0.f);
+                DrawPopText(TEXT("코스"),SX+PreSz.X,SY,true,44.f,Gold,5.5f,Ink,5.f,6.f,0.f,0.f);
+                DrawPopText(P->bSide?TEXT("오른쪽 30°"):TEXT("정면 7 m"),SX+6.f*U,SY+50.f*U,false,23.f,Cream,3.8f,Ink,3.f,4.f,0.f,0.f);
             }
         }
 
-        // 시안 2: Floating "+2.00" bonus popup when pocket-watch collected
-        if(Now < P->BonusUntil && !P->bBlown)
+        // 2. TOP-CENTER: Borderless giant 10.00 timer (+2.00 popup, 0.00 + Don't give up!)
         {
-            const float Age=FMath::Clamp((float)((Now-P->BonusStart)/1.0),0.f,1.f);
-            const float PopScale=Age<0.15f ? FMath::Lerp(0.6f,1.15f,Age/0.15f)
-                                           : (Age<0.30f ? FMath::Lerp(1.15f,1.0f,(Age-0.15f)/0.15f) : 1.0f);
-            const float FloatY=-18.f*Age*U;
-            const float BX=TX+168.f*U, BY=TY+86.f*U+FloatY;
-            FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(BX,BY,PopScale,-8.f));
-            DrawPopText(TEXT("+2.00"),BX,BY,true,44.f,Mint,5.5f,Ink,4.f,5.f,0.5f,0.5f);
+            const float TX=W*0.5f, TY=12.f*U;
+            const bool bTimed=P->bClockEnabled;
+            const double Rem=P->Remaining();
+            const bool bDanger=P->bBlown || (bTimed && Rem<=3.0);
+
+            {
+                FScopedCanvasXform Xf(Canvas,MakeRotateAround(TX,TY+38.f*U,-2.f));
+                if(bTimed)
+                {
+                    const FString ClockStr=P->bBlown ? TEXT("0.00") : FString::Printf(TEXT("%.2f"),Rem);
+                    DrawPopText(ClockStr,TX,TY,true,74.f,bDanger?Scarlet:Cream,7.0f,bDanger?Gold:Scarlet,6.f,7.f,0.5f,0.f);
+                }
+                else
+                {
+                    DrawPopText(TEXT("무제한"),TX,TY+6.f*U,true,56.f,Mint,6.5f,Ink,5.f,6.f,0.5f,0.f);
+                }
+            }
+
+            if(Now < P->BonusUntil && !P->bBlown)
+            {
+                const float Age=FMath::Clamp((float)((Now-P->BonusStart)/1.0),0.f,1.f);
+                const float PopScale=Age<0.15f ? FMath::Lerp(0.6f,1.15f,Age/0.15f)
+                                               : (Age<0.30f ? FMath::Lerp(1.15f,1.0f,(Age-0.15f)/0.15f) : 1.0f);
+                const float FloatY=-18.f*Age*U;
+                const float BX=TX+168.f*U, BY=TY+86.f*U+FloatY;
+                FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(BX,BY,PopScale,-8.f));
+                DrawPopText(TEXT("+2.00"),BX,BY,true,44.f,Mint,5.5f,Ink,4.f,5.f,0.5f,0.5f);
+            }
+
+            if(P->bBlown)
+            {
+                const float DY=TY+92.f*U;
+                FScopedCanvasXform Xf(Canvas,MakeRotateAround(TX,DY,-4.f));
+                DrawPopText(TEXT("Don't give up!"),TX,DY,true,48.f,Gold,6.0f,Scarlet,5.f,6.f,0.5f,0.f);
+            }
         }
 
-        // 시안 3: "Don't give up!" shout directly under red 0.00 after detonation
-        if(P->bBlown)
+        // 3. TOP-RIGHT: Subtle borderless SHIFT Slow-Mo 6-pip bar
+        if(!P->bBlown || P->bSlow)
         {
-            const float DY=TY+92.f*U;
-            FScopedCanvasXform Xf(Canvas,MakeRotateAround(TX,DY,-4.f));
-            DrawPopText(TEXT("Don't give up!"),TX,DY,true,48.f,Gold,6.0f,Scarlet,5.f,6.f,0.5f,0.f);
+            const double Left=P->SlowSecondsLeft;
+            const bool bEmpty=Left<=0.0;
+            const FLinearColor GaugeCol=bEmpty || Left<=1.0 ? Scarlet : P->bSlow ? Gold : Mint;
+            const FString LabelA=TEXT("SHIFT 슬로우 ");
+            const FString LabelB=bEmpty ? TEXT("소진")
+                : P->bSlow ? FString::Printf(TEXT("×%.2f"),CourierTuning::SlowFactor)
+                           : FString::Printf(TEXT("%.1fs"),FMath::CeilToDouble(Left*10.)/10.);
+
+            const float RX=W-28.f*U, RY=22.f*U;
+            FScopedCanvasXform Xf(Canvas,MakeRotateAround(RX-90.f*U,RY+22.f*U,2.f));
+
+            const FSlateFontInfo Info=MakeFont(false,18.f);
+            const FVector2D SzB=MeasureText(LabelB,Info);
+            DrawPopText(LabelB, RX,         RY, false, 18.f, GaugeCol, 3.2f, Ink, 2.f, 3.f, 1.f, 0.f);
+            DrawPopText(LabelA, RX-SzB.X,   RY, false, 18.f, Cream,    3.2f, Ink, 2.f, 3.f, 1.f, 0.f);
+
+            constexpr int32 PipCount=6;
+            const float PipW=26.f*U, PipH=12.f*U, Gap=6.f*U;
+            const float TotalPipW=PipCount*PipW+(PipCount-1)*Gap;
+            const float StartX=RX-TotalPipW;
+            const float PipY=RY+28.f*U;
+            const double Capacity=CourierTuning::SlowBudgetSeconds;
+            for(int32 I=0; I<PipCount; ++I)
+            {
+                const float PX=StartX+I*(PipW+Gap);
+                const double SegLow=(Capacity*I)/PipCount;
+                const double SegHigh=(Capacity*(I+1))/PipCount;
+                const float SegFill=FMath::Clamp((float)((Left-SegLow)/(SegHigh-SegLow)),0.f,1.f);
+                DrawRect(Ink, PX-2.f*U+2.f*U, PipY-2.f*U+3.f*U, PipW+4.f*U, PipH+4.f*U);
+                DrawRect(Ink, PX-2.f*U,       PipY-2.f*U,       PipW+4.f*U, PipH+4.f*U);
+                DrawRect(InkDim, PX, PipY, PipW, PipH);
+                if(SegFill>0.01f) DrawRect(GaugeCol, PX, PipY, PipW*SegFill, PipH);
+            }
+        }
+
+        // 4. OFF-SCREEN GOAL INDICATOR
+        const FVector Door=P->Goal->GetComponentLocation();
+        FVector2D XY=FVector2D::ZeroVector;
+        const bool bVisible=PlayerOwner && PlayerOwner->ProjectWorldLocationToScreen(Door,XY,true);
+        if(!bVisible || XY.X<=0.f || XY.X>=W || XY.Y<=0.f || XY.Y>=H)
+        {
+            const FVector Dir=FRotator(0,P->CameraYaw-21,0).UnrotateVector(Door-P->GetActorLocation());
+            const bool bRight=Dir.Y>=0.;
+            const float EX=bRight ? (W-32.f*U) : (32.f*U);
+            const float EY=H*0.5f;
+            DrawPopText(bRight?TEXT("현관 ▶▶"):TEXT("◀◀ 현관"),EX,EY,true,30.f,Mint,4.5f,Ink,4.f,5.f,bRight?1.f:0.f,0.5f);
+        }
+
+        // 5. BOTTOM-CENTER: Timed Random Tip rotation (preserved helpful tips + external SpringDrop_Tips.txt!)
+        if(!P->bBlown)
+        {
+            UpdateRandomTip(P,RealNow);
+            if(!CurrentTip.IsEmpty())
+            {
+                const float TipAge=FMath::Clamp((float)((RealNow-TipChangedRealAt)/0.18),0.f,1.f);
+                const float TipScale=TipAge<0.6f
+                    ? FMath::Lerp(0.84f,1.06f,TipAge/0.6f)
+                    : FMath::Lerp(1.06f,1.00f,(TipAge-0.6f)/0.4f);
+
+                const FString Tag=TEXT("TIP: ");
+                const FSlateFontInfo TagInfo=MakeFont(true,28.f);
+                const FSlateFontInfo MsgInfo=MakeFont(false,24.f);
+                const FVector2D TagSz=MeasureText(Tag,TagInfo);
+                const FVector2D MsgSz=MeasureText(CurrentTip,MsgInfo);
+                const float TotalW=TagSz.X+MsgSz.X;
+                const float TX=W*0.5f, TY=H-36.f*U;
+                FScopedCanvasXform Xf(Canvas,MakeScaleRotateAround(TX,TY,TipScale,-1.f));
+                const float LeftX=TX-TotalW*0.5f;
+                DrawPopText(Tag,        LeftX,          TY-1.f*U, true,  28.f, Gold,  4.2f, Ink, 3.f, 4.f, 0.f, 0.5f);
+                DrawPopText(CurrentTip, LeftX+TagSz.X,  TY,       false, 24.f, Cream, 3.8f, Ink, 3.f, 4.f, 0.f, 0.5f);
+            }
+
+            if(Course && (P->Held&ViewMap))
+            {
+                const FString MapExit=TEXT("Tab 떼면 돌아가기");
+                DrawPopText(MapExit, W-28.f*U, H-32.f*U, false, 18.f, Mint, 3.2f, Ink, 2.f, 3.f, 1.f, 0.5f);
+            }
         }
     }
 
-    // 3. TOP-RIGHT: Subtle borderless SHIFT Slow-Mo 6-pip bar (hidden during post-blast unless actively held)
-    if(!P->bBlown || P->bSlow)
+    // =========================================================================
+    // FULL-SCREEN HALFTONE TONE WIPE TRANSITION (R-key reset & Failure 1s auto-reset)
+    // Drawn LAST so it sweeps smoothly OVER both in-game HUD and Delivery Failed / Result!
+    // =========================================================================
+    if(P->WipeState!=ACourier::EWipeState::None)
     {
-        const double Left=P->SlowSecondsLeft;
-        const bool bEmpty=Left<=0.0;
-        const FLinearColor GaugeCol=bEmpty || Left<=1.0 ? Scarlet : P->bSlow ? Gold : Mint;
-        const FString LabelA=TEXT("SHIFT 슬로우 ");
-        const FString LabelB=bEmpty ? TEXT("소진")
-            : P->bSlow ? FString::Printf(TEXT("×%.2f"),CourierTuning::SlowFactor)
-                       : FString::Printf(TEXT("%.1fs"),FMath::CeilToDouble(Left*10.)/10.);
-
-        const float RX=W-28.f*U, RY=22.f*U;
-        FScopedCanvasXform Xf(Canvas,MakeRotateAround(RX-90.f*U,RY+22.f*U,2.f));
-
-        const FSlateFontInfo Info=MakeFont(false,18.f);
-        const FVector2D SzB=MeasureText(LabelB,Info);
-        DrawPopText(LabelB, RX,         RY, false, 18.f, GaugeCol, 3.2f, Ink, 2.f, 3.f, 1.f, 0.f);
-        DrawPopText(LabelA, RX-SzB.X,   RY, false, 18.f, Cream,    3.2f, Ink, 2.f, 3.f, 1.f, 0.f);
-
-        constexpr int32 PipCount=6;
-        const float PipW=26.f*U, PipH=12.f*U, Gap=6.f*U;
-        const float TotalPipW=PipCount*PipW+(PipCount-1)*Gap;
-        const float StartX=RX-TotalPipW;
-        const float PipY=RY+28.f*U;
-        const double Capacity=CourierTuning::SlowBudgetSeconds;
-        for(int32 I=0; I<PipCount; ++I)
+        constexpr double CoverDur =0.24;
+        constexpr double RevealDur=0.26;
+        const double Age=FMath::Max(0.,RealNow-P->WipeStartReal);
+        float WipeX=0.f;
+        float BadgeScale=1.f;
+        if(P->WipeState==ACourier::EWipeState::Covering)
         {
-            const float PX=StartX+I*(PipW+Gap);
-            const double SegLow=(Capacity*I)/PipCount;
-            const double SegHigh=(Capacity*(I+1))/PipCount;
-            const float SegFill=FMath::Clamp((float)((Left-SegLow)/(SegHigh-SegLow)),0.f,1.f);
-            // Ink border + drop shadow
-            DrawRect(Ink, PX-2.f*U+2.f*U, PipY-2.f*U+3.f*U, PipW+4.f*U, PipH+4.f*U);
-            DrawRect(Ink, PX-2.f*U,       PipY-2.f*U,       PipW+4.f*U, PipH+4.f*U);
-            DrawRect(InkDim, PX, PipY, PipW, PipH);
-            if(SegFill>0.01f) DrawRect(GaugeCol, PX, PipY, PipW*SegFill, PipH);
+            const float T=FMath::Clamp((float)(Age/CoverDur),0.f,1.f);
+            const float Ease=1.f-FMath::Pow(1.f-T,3.f);
+            WipeX=W*(1.f-Ease);
+            BadgeScale=FMath::Lerp(0.85f,1.08f,Ease);
         }
-    }
+        else if(P->WipeState==ACourier::EWipeState::Hold)
+        {
+            WipeX=0.f;
+            BadgeScale=1.02f;
+        }
+        else if(P->WipeState==ACourier::EWipeState::Revealing)
+        {
+            const float T=FMath::Clamp((float)(Age/RevealDur),0.f,1.f);
+            const float Ease=FMath::Pow(T,2.4f);
+            WipeX=-W*Ease;
+            BadgeScale=FMath::Lerp(1.00f,0.92f,Ease);
+        }
 
-    // 4. OFF-SCREEN GOAL INDICATOR (Borderless pop text at left/right edge when porch is off-screen)
-    const FVector Door=P->Goal->GetComponentLocation();
-    FVector2D XY=FVector2D::ZeroVector;
-    const bool bVisible=PlayerOwner && PlayerOwner->ProjectWorldLocationToScreen(Door,XY,true);
-    if(!bVisible || XY.X<=0.f || XY.X>=W || XY.Y<=0.f || XY.Y>=H)
-    {
-        const FVector Dir=FRotator(0,P->CameraYaw-21,0).UnrotateVector(Door-P->GetActorLocation());
-        const bool bRight=Dir.Y>=0.;
-        const float EX=bRight ? (W-32.f*U) : (32.f*U);
-        const float EY=H*0.5f;
-        DrawPopText(bRight?TEXT("현관 ▶▶"):TEXT("◀◀ 현관"),EX,EY,true,30.f,Mint,4.5f,Ink,4.f,5.f,bRight?1.f:0.f,0.5f);
-    }
+        FScopedCanvasXform WipeXf(Canvas,FTranslationMatrix(FVector(WipeX,0.,0.)));
 
-    // 5. BOTTOM-CENTER: Borderless TIP line (COMPLETELY REMOVED when bBlown == true -> 시안 3!)
-    if(!P->bBlown)
-    {
-        FString TipMsg;
-        if(Course && (P->Held&ViewMap))
+        if(ResultBgTex)
         {
-            TipMsg=FString(Course->Hint)+TEXT("  ·  Tab 떼기 돌아가기");
-        }
-        else if(!P->bStarted)
-        {
-            TipMsg=Course ? FString(Course->Hint) : FString(TEXT("WASD 기울기 · Space 충전 후 발사!"));
-        }
-        else if(P->Airborne())
-        {
-            TipMsg=TEXT("공중에서 W/S 길게 눌러 아크로바틱 공중제비!");
-        }
-        else if(!P->Touch)
-        {
-            TipMsg=P->bClockEnabled ? TEXT("폭발하면 몸통만 날아갑니다! 버텨보세요!")
-                                    : TEXT("F6으로 시간을 켜서 폭발 배달에 도전하세요!");
-        }
-        else if(P->Touch!=ACourier::BothFeet)
-        {
-            TipMsg=TEXT("한 발 접지 · 발사 속력 70%");
+            Canvas->K2_DrawTexture(ResultBgTex,
+                FVector2D(0.f,0.f),FVector2D(W,H),
+                FVector2D::ZeroVector,FVector2D::UnitVector,
+                FLinearColor::White,BLEND_Translucent,0.f,FVector2D(0.5f,0.5f));
         }
         else
         {
-            TipMsg=TEXT("W/S 기울이기 · A/D 회전 · Space 충전 후 놓기");
+            DrawRect(SRGB(0x13,0x1E,0x3E),0.f,0.f,W,H);
         }
 
-        const FString Tag=TEXT("TIP: ");
-        const FSlateFontInfo TagInfo=MakeFont(true,28.f);
-        const FSlateFontInfo MsgInfo=MakeFont(false,24.f);
-        const FVector2D TagSz=MeasureText(Tag,TagInfo);
-        const FVector2D MsgSz=MeasureText(TipMsg,MsgInfo);
-        const float TotalW=TagSz.X+MsgSz.X;
-        const float TX=W*0.5f, TY=H-36.f*U;
-        FScopedCanvasXform Xf(Canvas,MakeRotateAround(TX,TY,-1.f));
-        const float LeftX=TX-TotalW*0.5f;
-        DrawPopText(Tag,    LeftX,          TY-1.f*U, true,  28.f, Gold,  4.2f, Ink, 3.f, 4.f, 0.f, 0.5f);
-        DrawPopText(TipMsg, LeftX+TagSz.X,  TY,       false, 24.f, Cream, 3.8f, Ink, 3.f, 4.f, 0.f, 0.5f);
+        // Bold pop-art comic leading & trailing edge stripes so the wipe reads razor-sharp in motion
+        const float EdgeW=14.f*U, InkW=6.f*U;
+        DrawRect(Ink,  -InkW,         0.f, InkW,  H);
+        DrawRect(Mint,  0.f,          0.f, EdgeW, H);
+        DrawRect(Ink,   EdgeW,        0.f, InkW,  H);
+        DrawRect(Ink,   W-EdgeW-InkW, 0.f, InkW,  H);
+        DrawRect(Gold,  W-EdgeW,      0.f, EdgeW, H);
+        DrawRect(Ink,   W,            0.f, InkW,  H);
+
+        // Centered punchy "RETRY!" pop-art stamp riding the halftone curtain
+        const float CX=W*0.5f, CY=H*0.5f;
+        FScopedCanvasXform StampXf(Canvas,MakeScaleRotateAround(CX,CY,BadgeScale,-6.f));
+        DrawPopText(TEXT("RETRY!!"), CX, CY, true, 88.f, Gold, 8.5f, Scarlet, 8.f, 10.f, 0.5f, 0.5f);
     }
 }

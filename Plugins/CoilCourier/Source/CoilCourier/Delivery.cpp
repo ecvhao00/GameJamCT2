@@ -82,6 +82,8 @@ void ACourier::Finish(int32 Points,const TCHAR* Reason)
     }
     Failure=Reason;
     FinishedAt=GetWorld()->GetTimeSeconds();
+    FinishedRealAt=GetWorld()->GetRealTimeSeconds();
+    ResultSkipOffset=0.;
     Deadline=0;
     Charge=0;
     bCharging=false;

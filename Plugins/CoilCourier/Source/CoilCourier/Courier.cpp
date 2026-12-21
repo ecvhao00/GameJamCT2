@@ -177,7 +177,8 @@ void ACourier::ResetRun()
     TakeoffZ=0.;
     ResetTimePickups();
     Failure.Reset();
-    Deadline=BurstAt=Rest=BonusUntil=FinishedAt=0;
+    Deadline=BurstAt=Rest=BonusUntil=FinishedAt=FinishedRealAt=ResultSkipOffset=0.;
+    LastResetRealAt=GetWorld()->GetRealTimeSeconds();
     BonusStart=-10.;
     Score={};
     Awards=0;
@@ -267,8 +268,72 @@ void ACourier::Move(float Dt,double Now,uint16 Down,uint16 Press,uint16 Release)
     else if(Airborne()) SteerAir(Dt,Lean,Turn);
 }
 
+bool ACourier::UseTransitions() const
+{
+#if !UE_BUILD_SHIPPING
+    static const bool bNoTransition=
+        FParse::Param(FCommandLine::Get(),TEXT("CoilCheck")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CoilPhoto")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CoilVistaPhoto")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CoilCharPhoto")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CoilSlowClock")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CoilStagePhoto")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CoilOverview")) ||
+        FParse::Param(FCommandLine::Get(),TEXT("CoilUIRefPhoto"));
+    return !bNoTransition;
+#else
+    return true;
+#endif
+}
+
+void ACourier::StartResetWipe()
+{
+    SetSlowMotion(false);
+    WipeState=EWipeState::Covering;
+    WipeStartReal=GetWorld()->GetRealTimeSeconds();
+    bWipeResetDone=false;
+}
+
+void ACourier::CancelResetWipe()
+{
+    WipeState=EWipeState::None;
+    WipeStartReal=0.;
+    bWipeResetDone=false;
+}
+
+void ACourier::UpdateResetWipe(double RealNow)
+{
+    if(WipeState==EWipeState::None) return;
+    constexpr double CoverDur=0.24;
+    constexpr double HoldDur =0.07;
+    constexpr double RevealDur=0.26;
+    const double Age=RealNow-WipeStartReal;
+    if(WipeState==EWipeState::Covering && Age>=CoverDur)
+    {
+        if(!bWipeResetDone)
+        {
+            ResetRun();
+            bWipeResetDone=true;
+        }
+        WipeState=EWipeState::Hold;
+        WipeStartReal=RealNow;
+    }
+    else if(WipeState==EWipeState::Hold && Age>=HoldDur)
+    {
+        WipeState=EWipeState::Revealing;
+        WipeStartReal=RealNow;
+        Blocked=Held;
+    }
+    else if(WipeState==EWipeState::Revealing && Age>=RevealDur)
+    {
+        WipeState=EWipeState::None;
+        bWipeResetDone=false;
+    }
+}
+
 void ACourier::SelectStage(int32 Number)
 {
+    CancelResetWipe();
     Stage=FMath::Clamp(Number,0,10);
     PendingStage=INDEX_NONE;
     bSide=false;
@@ -284,17 +349,18 @@ void ACourier::Tick(float Dt)
     CheckStages(Dt);
 #endif
     const double Now=GetWorld()->GetTimeSeconds();
+    const double RealNow=GetWorld()->GetRealTimeSeconds();
     Blocked&=Held;
     const uint16 Down=Held&~Blocked, Press=Down&~Last, Release=Last&~Down;
     Last=Down;
     if(PendingStage!=INDEX_NONE) { SelectStage(PendingStage); return; }
     if(Press&Practice) { SelectStage(Stage?0:1); return; }
-    if(Stage && ((!bStarted && (Press&ChangeRoute)) || (Score.Base && (Press&Advance))))
+    if((Stage && !bStarted && (Press&ChangeRoute)) || (Score.Base && (Press&Advance)))
     {
         SelectStage(Stage%10+1);
         return;
     }
-    if((Press&ToggleClock) && !bBlown && !Finished()) ToggleTimer(Now);
+    if((Press&ToggleClock) && !bBlown && !Finished() && WipeState==EWipeState::None) ToggleTimer(Now);
     if(Press&ToggleHUD) bHideHUD=!bHideHUD;
     if(Press&ChangeVista)
     {
@@ -305,15 +371,35 @@ void ACourier::Tick(float Dt)
     {
         if(!(Press&Retry))
         {
+            CancelResetWipe();
             bSide=!bSide;
             MakeCourse();
+            ResetRun();
+            return;
         }
-        ResetRun();
-        return;
+        if(UseTransitions())
+        {
+            if(WipeState==EWipeState::None || WipeState==EWipeState::Revealing)
+                StartResetWipe();
+        }
+        else
+        {
+            ResetRun();
+            return;
+        }
     }
+    UpdateResetWipe(RealNow);
     AnimateTimePickups(Now);
     AnimateBurst(Now);
-    if(Finished()) return;
+    if(WipeState!=EWipeState::None) return;
+    if(Finished())
+    {
+        if(Score.Base>0 && (Press&Spring))
+            ResultSkipOffset=20.;
+        if(Score.Base==0 && UseTransitions() && (RealNow-FinishedRealAt)>=1.0)
+            StartResetWipe();
+        return;
+    }
     const uint8 OldContact=Touch;
     if(!bBlown) UpdatePads();
     if(!bStarted)

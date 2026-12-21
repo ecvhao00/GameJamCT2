@@ -37,7 +37,16 @@ private:
     UPROPERTY() TObjectPtr<UTexture2D> SuccessBurstTex;
     UPROPERTY() TObjectPtr<UTexture2D> VictoryIllustTex;
     bool bAssetsLoaded=false;
+    TArray<FString> ExternalTips;
+    TArray<int32> TipBag;
+    FString CurrentTip;
+    int32 LastTipPoolStage=INDEX_NONE;
+    int32 LastTipIndex=INDEX_NONE;
+    double TipChangedRealAt=-100.;
+    double LastResetSeenRealAt=-100.;
     void EnsureAssets();
+    void LoadExternalTips();
+    void UpdateRandomTip(const class ACourier* P,double RealNow);
 };
 
 enum ECourierButton : uint16
@@ -172,7 +181,15 @@ private:
     void AnimateTimePickups(double Now);
     UPROPERTY() TArray<TObjectPtr<AActor>> Debris;
     UPROPERTY() TObjectPtr<AActor> Flare;
-    double Deadline=0, BurstAt=0, Rest=0, BonusUntil=0, BonusStart=-10., FinishedAt=0.;
+    double Deadline=0, BurstAt=0, Rest=0, BonusUntil=0, BonusStart=-10., FinishedAt=0., FinishedRealAt=0., ResultSkipOffset=0., LastResetRealAt=0.;
+    enum class EWipeState : uint8 { None, Covering, Hold, Revealing };
+    EWipeState WipeState=EWipeState::None;
+    double WipeStartReal=0.;
+    bool bWipeResetDone=false;
+    bool UseTransitions() const;
+    void StartResetWipe();
+    void CancelResetWipe();
+    void UpdateResetWipe(double RealNow);
     bool bBlown=false;
     FCourierScore Score;
     int32 LastBeep=4, Awards=0;

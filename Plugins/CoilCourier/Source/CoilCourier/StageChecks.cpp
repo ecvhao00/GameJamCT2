@@ -24,31 +24,25 @@ void ACourier::CheckStages(float Dt)
 #endif
         const double Now=GetWorld()->GetTimeSeconds();
         Held=0;
-        // Shot 00: 시안 1 기본 HUD (노보더, 차지바 없음)
-        if(F==42) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
+        // Shot 00: Ready HUD + Random TIP
+        if(F==40) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
 
-        // Shot 01: Tab 지도 (시안 1 스타일 통합)
-        if(F==48) SelectStage(2);
-        if(F>=50 && F<=62) Held=ViewMap;
-        if(F==58) FScreenshotRequest::RequestScreenshot(false);
+        // Shot 01 & 02: R-key halftone tone wipe Covering (mid-cover) & Revealing (mid-reveal)
+        if(F==48) Held=Retry;
+        if(F==54) FScreenshotRequest::RequestScreenshot(false); // ~0.10s into Covering
+        if(F==74) FScreenshotRequest::RequestScreenshot(false); // ~0.12s into Revealing
 
-        // Shot 02: 시안 2 (+2.00 획득 팝업 + 슬로우 활성)
-        if(F==68) SelectStage(1);
-        if(F>=72 && F<=108) Held=Spring|(F>=92?ForwardLean:0);
-        if(F>=109 && F<=165) Held=ForwardLean|(F>=125?SlowMotion:0);
-        if(F==142) { BonusStart=Now-0.2; BonusUntil=Now+0.8; if(Flips<1) Flips=1; }
-        if(F==144) FScreenshotRequest::RequestScreenshot(false);
-
-        // Shot 03: 시안 3 (0.00 폭발 직후 Don't give up! + TIP 제거)
-        if(F==170) SelectStage(1);
-        if(F==175) Held=Spring;
-        if(F==177) Deadline=Now;
-        if(F==197) FScreenshotRequest::RequestScreenshot(false);
-
-        // Shots 04, 05, 06, 07: 시안 4 (Delivery Success!!) -> 시안 6 슬라이드 중 -> 왼쪽 끝 퉁! 반동 -> 풀스크린 안착!
-        if(F==210) SelectStage(1);
-        if(F==214) Held=Spring;
-        if(F==217)
+        // Shots 03..08: Full Result Screen Choreography!
+        // Start win at F=100 (finishes at F=104):
+        //   0.85s (+51f = F155): Tone Bg sliding in (pure halftone, no text yet)
+        //   2.13s (+128f = F232): Phase 2 Typing breakdown mid-typing (with caret!)
+        //   3.85s (+231f = F335): Phase 3a Total Score HUGE wind-up!
+        //   4.10s (+246f = F350): Phase 3c Total Score SLAM IMPACT ("딱지치기" + burst rays!)
+        //   4.40s (+264f = F368): Phase 4 Victory Illust swooshing right->left ("슉~")
+        //   5.13s (+308f = F412): Phase 5 Final settled screen (다시하기 + 다음 스테이지!)
+        if(F==96) SelectStage(1);
+        if(F==100) Held=Spring;
+        if(F==103)
         {
             Flips=1;
             Body->SetWorldLocationAndRotation(FVector(660,0,165),FRotator(-12,0,0),false,nullptr,ETeleportType::TeleportPhysics);
@@ -57,24 +51,23 @@ void ACourier::CheckStages(float Dt)
             Deadline=Now+9.2;
             Previous=FVector(580,0,170);
         }
-        // At 60 fps: F=218 finishes!
-        // +20 frames (0.33s) = 시안 4 (Delivery Success!!)
-        if(F==238) FScreenshotRequest::RequestScreenshot(false);
-        // +52 frames (0.87s) = 시안 6 우->좌 슬라이드 진입 중
-        if(F==270) FScreenshotRequest::RequestScreenshot(false);
-        // +68 frames (1.13s) = 시안 6 왼쪽 끝 부딪혀 퉁! 반동 중
-        if(F==286) FScreenshotRequest::RequestScreenshot(false);
-        // +95 frames (1.58s) = 시안 6 풀스크린 완전 안착!
-        if(F==313) FScreenshotRequest::RequestScreenshot(false);
+        if(F==155) FScreenshotRequest::RequestScreenshot(false); // Shot 03: Tone Bg slide
+        if(F==232) FScreenshotRequest::RequestScreenshot(false); // Shot 04: Typing rows + caret
+        if(F==335) FScreenshotRequest::RequestScreenshot(false); // Shot 05: Total HUGE loom
+        if(F==350) FScreenshotRequest::RequestScreenshot(false); // Shot 06: Total SLAM impact!
+        if(F==368) FScreenshotRequest::RequestScreenshot(false); // Shot 07: Illust swoosh
+        if(F==412) FScreenshotRequest::RequestScreenshot(false); // Shot 08: Final settled!
 
-        // Shot 08: 시안 5 (Delivery Failed.. + 사유 + R 키로 다시 도전!)
-        if(F==325) SelectStage(1);
-        if(F==329) Held=Spring;
-        if(F==331) { Body->SetWorldLocationAndRotation(FVector(210,0,65),FRotator(-85,12,0),false,nullptr,ETeleportType::TeleportPhysics); Deadline=Now; }
-        if(F==365 && !Finished()) Finish(0,TEXT("폭발 후 정지"));
-        if(F==380) FScreenshotRequest::RequestScreenshot(false);
+        // Shots 09..11: Delivery Failed.... (at +0.45s) -> Auto Tone Wipe (at +1.12s) -> Revealed!
+        if(F==425) SelectStage(1);
+        if(F==429) Held=Spring;
+        if(F==431) { Body->SetWorldLocationAndRotation(FVector(210,0,65),FRotator(-85,12,0),false,nullptr,ETeleportType::TeleportPhysics); Deadline=Now; }
+        if(F==465 && !Finished()) Finish(0,TEXT("폭발 후 5초 경과"));
+        if(F==492) FScreenshotRequest::RequestScreenshot(false); // Shot 09: Delivery Failed.... + countdown bar
+        if(F==532) FScreenshotRequest::RequestScreenshot(false); // Shot 10: Auto-wipe sweeping over Failed!
+        if(F==563) FScreenshotRequest::RequestScreenshot(false); // Shot 11: Freshly reset game revealed!
 
-        if(F>395) FPlatformMisc::RequestExit(false);
+        if(F>575) FPlatformMisc::RequestExit(false);
         return;
     }
     static const bool UIRef=FParse::Param(FCommandLine::Get(),TEXT("CoilUIRefPhoto"));
