@@ -66,7 +66,7 @@ void ACourier::UpdateMenuInputMode()
 {
     if(auto* PC=Cast<APlayerController>(GetController()))
     {
-        PC->bShowMouseCursor=Screen==EScreen::Title || Screen==EScreen::Select;
+        PC->bShowMouseCursor=Screen==EScreen::Title || Screen==EScreen::Select || Screen==EScreen::Help;
         if(PC->bShowMouseCursor)
             PC->SetInputMode(FInputModeGameAndUI().SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock).SetHideCursorDuringCapture(false));
         else
@@ -94,7 +94,8 @@ void ACourier::CompleteScreenChange()
     else
     {
         ResetRun();
-        TitleChoice=0;
+        if(Screen==EScreen::Title) TitleChoice=0;
+        else if(Screen==EScreen::Help) HelpTab=0;
         PlayBgm(TEXT("BGM_City"));
     }
     UpdateMenuInputMode();
@@ -155,7 +156,24 @@ bool ACourier::HandleMenus(uint16 Press)
     PendingStage=INDEX_NONE;
     if(Press&MenuBack)
     {
-        if(Screen==EScreen::Select) StartScreenChange(EScreen::Title);
+        if(Screen==EScreen::Select || Screen==EScreen::Help) StartScreenChange(EScreen::Title);
+        return true;
+    }
+    if(Screen==EScreen::Help)
+    {
+        const int32 PrevTab=HelpTab;
+        if(Left)  HelpTab=(HelpTab+2)%3;
+        if(Right || (Press&ViewMap)) HelpTab=(HelpTab+1)%3;
+        if(Key(EKeys::One))   HelpTab=0;
+        if(Key(EKeys::Two))   HelpTab=1;
+        if(Key(EKeys::Three)) HelpTab=2;
+        if(Click)
+        {
+            if(Back.Contains(Mouse)) { StartScreenChange(EScreen::Title); return true; }
+            for(int32 I=0; I<3; ++I)
+                if(HelpTabBtn(I).Contains(Mouse)) HelpTab=I;
+        }
+        if(HelpTab!=PrevTab) Sound(TEXT("UI_TypeTick"),0.42f);
         return true;
     }
     if(Number!=INDEX_NONE && CanSelect() && CanEnter(Number))
@@ -169,15 +187,31 @@ bool ACourier::HandleMenus(uint16 Press)
     if(Screen==EScreen::Title)
     {
         const int32 PreviousChoice=TitleChoice;
-        if(CanSelect() && (Up || Down)) TitleChoice=1-TitleChoice;
+        if(Up)
+        {
+            if(CanSelect()) TitleChoice=(TitleChoice+2)%3;
+            else TitleChoice=(TitleChoice==0 ? 2 : 0);
+        }
+        else if(Down)
+        {
+            if(CanSelect()) TitleChoice=(TitleChoice+1)%3;
+            else TitleChoice=(TitleChoice==0 ? 2 : 0);
+        }
         const bool OnStart=Start.Contains(Mouse);
         const bool OnChoose=CanSelect() && Choose.Contains(Mouse);
-        if((Moved || Click) && (OnStart || OnChoose)) TitleChoice=OnChoose?1:0;
+        const bool OnHelp=Help.Contains(Mouse);
+        if((Moved || Click) && (OnStart || OnChoose || OnHelp))
+            TitleChoice=OnStart ? 0 : OnChoose ? 1 : 2;
         if(PreviousChoice!=TitleChoice) Sound(TEXT("UI_TypeTick"),0.42f);
-        if(Confirm || (Click && (OnStart || OnChoose)))
+        if(Confirm || (Click && (OnStart || OnChoose || OnHelp)))
         {
+            if(TitleChoice==2)
+            {
+                StartScreenChange(EScreen::Help);
+                return true;
+            }
             if(TitleChoice==0) SelectedStage=1;
-            if(!CanSelect())
+            if(TitleChoice==0 && !CanSelect())
             {
                 Screen=EScreen::Departure;
                 DepartureStart=GetWorld()->GetRealTimeSeconds();

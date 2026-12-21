@@ -1079,7 +1079,8 @@ void ACourierHUD::DrawHUD()
         const TCHAR* Label=TEXT("RETRY!!");
         if(P->bScreenChange)
             Label=P->WipeTarget==ACourier::EScreen::Playing ? TEXT("GO!!") :
-                P->WipeTarget==ACourier::EScreen::Select ? TEXT("STAGE SELECT") : TEXT("TITLE");
+                P->WipeTarget==ACourier::EScreen::Select ? TEXT("STAGE SELECT") :
+                P->WipeTarget==ACourier::EScreen::Help ? TEXT("HELP!") : TEXT("TITLE");
         DrawPopText(Label, CX, CY, true, 88.f, Gold, 8.5f, Scarlet, 8.f, 10.f, 0.5f, 0.5f);
     }
 }

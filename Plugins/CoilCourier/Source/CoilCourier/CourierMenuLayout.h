@@ -17,10 +17,15 @@ namespace CourierMenu
         float X,Y,W,H;
         bool Contains(FVector2D P) const { return P.X>=X && P.X<X+W && P.Y>=Y && P.Y<Y+H; }
     };
-    inline constexpr FMenuRect Start{78,435,460,80};
-    inline constexpr FMenuRect Choose{78,538,460,76};
-    inline constexpr FMenuRect Back{34,33,155,49};
-    inline constexpr FMenuRect Go{867,584,358,61};
+    inline constexpr FMenuRect Start {78,422,460,74};
+    inline constexpr FMenuRect Choose{78,512,460,72};
+    inline constexpr FMenuRect Help  {78,600,460,70};
+    inline constexpr FMenuRect Back  {34,33,155,49};
+    inline constexpr FMenuRect Go    {867,584,358,61};
+    inline constexpr FMenuRect HelpTabBtn(int32 Index)
+    {
+        return {446.f+Index*272.f,34.f,252.f,52.f};
+    }
     inline constexpr FMenuRect Card(int32 Index)
     {
         return {36.f+Index%5*160.f,118.f+Index/5*268.f,146.f,248.f};

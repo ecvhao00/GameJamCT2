@@ -47,7 +47,9 @@ void ACourier::CheckMenus()
         FScreenshotRequest::RequestScreenshot(FPaths::Combine(Film,FString::Printf(TEXT("Take%03d.png"),(Frame-30)/2)),false,false);
     Tap(44,EKeys::S);
     Tap(48,EKeys::Zero);
-    if(Frame==54) Test(!CanSelect() && Screen==EScreen::Title && TitleChoice==0,TEXT("selection locked before first departure"));
+    if(Frame==51) Test(!CanSelect() && Screen==EScreen::Title && TitleChoice==2,TEXT("selection locked, down skips to help"));
+    Tap(52,EKeys::W);
+    if(Frame==56) Test(!CanSelect() && Screen==EScreen::Title && TitleChoice==0,TEXT("up returns to start before first departure"));
     Tap(60,EKeys::Enter);
     if(Frame==99) Shot(TEXT("Face"));
     if(Frame==165) Shot(TEXT("PullBack"));
@@ -156,6 +158,29 @@ void ACourier::CheckMenus()
             Finish(1000,TEXT(""));
             Test(Stage==N && LastOpenStage()==FMath::Min(10,N+1),TEXT("one course per clear"));
         }
+        StartScreenChange(EScreen::Help);
+    }
+    if(Frame==860)
+    {
+        Test(Screen==EScreen::Help && HelpTab==0,TEXT("help screen opens on controls tab"));
+        Shot(TEXT("Help_0"));
+    }
+    Tap(864,EKeys::D);
+    if(Frame==868)
+    {
+        Test(Screen==EScreen::Help && HelpTab==1,TEXT("help tab switches to objects"));
+        Shot(TEXT("Help_1"));
+    }
+    Tap(872,EKeys::Right);
+    if(Frame==876)
+    {
+        Test(Screen==EScreen::Help && HelpTab==2,TEXT("help tab switches to tips"));
+        Shot(TEXT("Help_2"));
+    }
+    Tap(880,EKeys::Escape);
+    if(Frame==930)
+    {
+        Test(Screen==EScreen::Title && TitleChoice==0,TEXT("esc exits help back to title"));
         UGameplayStatics::DeleteGameInSlot(RecordSlot,0);
         UE_LOG(LogTemp,Display,TEXT("MENU TEST END failures=%d"),Failures);
         FPlatformMisc::RequestExit(false);

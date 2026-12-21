@@ -221,6 +221,104 @@ struct FPainter
         const FVector2D P=At(X,Y);
         Hud->DrawStars(P.X,P.Y,R*Frame.Scale,N);
     }
+    void Circle(float CX,float CY,float R,FLinearColor Tint,int32 Segs=24)
+    {
+        TArray<FCanvasUVTri> Mesh;
+        Mesh.Reserve(Segs);
+        const FVector2D C=At(CX,CY);
+        const float Rad=R*Frame.Scale;
+        for(int32 I=0; I<Segs; ++I)
+        {
+            const float A0=2.f*UE_PI*I/Segs;
+            const float A1=2.f*UE_PI*(I+1)/Segs;
+            FCanvasUVTri& T=Mesh.AddDefaulted_GetRef();
+            T.V0_Pos=C;
+            T.V1_Pos=C+FVector2D(FMath::Cos(A0),FMath::Sin(A0))*Rad;
+            T.V2_Pos=C+FVector2D(FMath::Cos(A1),FMath::Sin(A1))*Rad;
+            T.V0_Color=T.V1_Color=T.V2_Color=Tint;
+            T.V0_UV=T.V1_UV=T.V2_UV=FVector2D::ZeroVector;
+        }
+        Canvas->K2_DrawTriangle(nullptr,MoveTemp(Mesh));
+    }
+    void Keycap(float X,float Y,float W,float H,const FString& Label,FLinearColor Fill=Cream,FLinearColor TextCol=Ink)
+    {
+        Badge({X,Y,W,H},Fill,Ink,4.f,5.f);
+        Box(X+4,Y+H-10,W-8,6,FLinearColor(0.f,0.f,0.f,0.16f));
+        Text(Label,X+W*.5f,Y+H*.5f-2.f,H>42.f?22.f:18.f,W-16.f,TextCol,true,.5f);
+    }
+    // Spoiler-free 2D vector icons for Help -> Objects (ZERO in-game screenshots!)
+    void ObjectIcon(int32 Kind,float CX,float CY)
+    {
+        Badge({CX-44,CY-44,88,88},Color(0x131d3a),Ink,4,4);
+        if(Kind==0) // Mint Porch Goal
+        {
+            Box(CX-28,CY+22,56,10,Color(0x138878));
+            Box(CX-30,CY+18,60,5,Mint);
+            Box(CX-24,CY-14,48,34,Cream);
+            Box(CX-16,CY-6,32,26,Color(0x19a896));
+            Box(CX-28,CY-20,7,42,Mint);
+            Box(CX+21,CY-20,7,42,Mint);
+            Box(CX-28,CY-22,56,7,Mint);
+            Tilt(CX,CY-32,45); Box(CX-7,CY-34,14,5,Mint); EndTilt();
+            Tilt(CX,CY-32,-45); Box(CX-7,CY-34,14,5,Mint); EndTilt();
+        }
+        else if(Kind==1) // Bubble Pocket Watch (+2s)
+        {
+            Circle(CX,CY,35,FLinearColor(.30f,.92f,1.f,.26f),28);
+            Circle(CX-15,CY-16,7,FLinearColor(1,1,1,.65f),14);
+            Box(CX-6,CY-32,12,8,Gold);
+            Circle(CX,CY+3,23,Ink,24);
+            Circle(CX,CY+3,19,Gold,24);
+            Circle(CX,CY+3,14,Cream,24);
+            Box(CX-2,CY-7,4,11,Ink);
+            Box(CX-1,CY+1,11,4,Red);
+        }
+        else if(Kind==2) // Crosswalk Barrier / Hazard
+        {
+            Box(CX-28,CY-8,8,38,Ink);
+            Box(CX+20,CY-8,8,38,Ink);
+            Circle(CX-24,CY-14,7,Gold,14);
+            Circle(CX+24,CY-14,7,Gold,14);
+            Badge({CX-34,CY-10,68,20},Cream,Ink,3,0);
+            for(int I=0;I<3;++I)
+            {
+                const float SX=CX-20+I*20;
+                Tilt(SX,CY,24); Box(SX-4,CY-7,9,14,Red); EndTilt();
+            }
+        }
+        else if(Kind==3) // Rebound Wall / Pinball Bumper
+        {
+            Tilt(CX+8,CY+8,-36);
+            Badge({CX-26,CY-2,64,20},Color(0xff7438),Ink,3,3);
+            Box(CX-23,CY+1,58,5,Gold);
+            EndTilt();
+            // Bounce chevron arrow
+            Tilt(CX-10,CY-16,32);  Box(CX-24,CY-19,24,6,Mint); EndTilt();
+            Tilt(CX-4,CY-24,-32);  Box(CX-10,CY-27,26,6,Mint); EndTilt();
+            Circle(CX+10,CY-29,5,Gold,12);
+        }
+        else if(Kind==4) // Ice / Salt Flat & Wood Grip Strip
+        {
+            Badge({CX-34,CY-6,68,26},Color(0x6be2ff),Ink,3,3);
+            Tilt(CX-16,CY+7,-32); Box(CX-22,CY+4,16,4,Cream); EndTilt();
+            Tilt(CX-4,CY+7,-32);  Box(CX-8,CY+4,14,4,Cream);  EndTilt();
+            Box(CX+10,CY-3,21,20,Color(0x9c5a34));
+            Box(CX+13,CY+1,15,3,Gold);
+            Box(CX+13,CY+7,15,3,Gold);
+            Box(CX+13,CY+13,15,3,Gold);
+        }
+        else // Narrow Slot / Needle Gate
+        {
+            Badge({CX-34,CY-30,22,60},Color(0xc65538),Ink,3,0);
+            Badge({CX+12,CY-30,22,60},Color(0xc65538),Ink,3,0);
+            Badge({CX-14,CY-30,28,16},Color(0xc65538),Ink,3,0);
+            Badge({CX-14,CY+12,28,18},Color(0xc65538),Ink,3,0);
+            Box(CX-12,CY-14,24,26,FLinearColor(1.f,.82f,.10f,.38f));
+            Box(CX-11,CY-14,22,3,Gold);
+            Box(CX-11,CY+9,22,3,Gold);
+            Box(CX-8,CY-3,16,5,Mint);
+        }
+    }
 };
 } // namespace CourierMenu
 
@@ -317,8 +415,8 @@ void ACourierHUD::DrawMenu(const ACourier* P)
     {
         const float Bob=4.f*FMath::Sin(Time*1.9f);
         const float Alpha=1.f-FMath::SmoothStep(.08f,.44f,Age);
-        D.Image(TitlePortrait,{688,48+Bob,563,712},false,FLinearColor(.01f,.02f,.07f,.34f*Alpha),2.f);
-        D.Image(TitlePortrait,{678,38+Bob,563,712},false,FLinearColor(1,1,1,Alpha),2.f);
+        D.Image(TitlePortrait,{649,88+Bob,664,664},false,FLinearColor(.01f,.02f,.07f,.34f*Alpha),2.f);
+        D.Image(TitlePortrait,{639,78+Bob,664,664},false,FLinearColor(1,1,1,Alpha),2.f);
         TArray<FCanvasUVTri> Sparkles;
         auto Spark=[&](float X,float Y,float R,FLinearColor Tint)
         {
@@ -341,17 +439,22 @@ void ACourierHUD::DrawMenu(const ACourier* P)
         D.Text(TEXT("두근두근 현관 특급 배달 대작전!"),296,371,24,395,Cream,false,.5f);
         D.EndTilt();
 
-        for(int I=0;I<2;++I)
+        for(int I=0;I<3;++I)
         {
             const bool Focus=P->TitleChoice==I;
-            FMenuRect B=I==0 ? Start : Choose;
+            FMenuRect B=I==0 ? Start : I==1 ? Choose : Help;
             if(Focus) B.X+=9;
-            D.Tilt(B.X+B.W/2,B.Y+40,-1.5f);
+            D.Tilt(B.X+B.W/2,B.Y+B.H/2,-1.5f);
             const bool Locked=I==1 && !P->CanSelect();
-            D.Badge(B,Locked?Color(0x3d486b):Focus?Mint:Cream,Ink,5,8);
-            D.Text(I==0 ? TEXT("배달 출발!") : TEXT("스테이지 선택"),B.X+53,B.Y+B.H/2-2,35,268,Locked?Color(0xb1bbcf):Ink,true);
-            if(Locked) D.Lock(B.X+B.W-49,B.Y+B.H/2,.67f);
+            const FLinearColor Fill=Locked ? Color(0x3d486b)
+                : Focus ? Mint
+                : (I==2 ? Gold : Cream);
+            D.Badge(B,Fill,Ink,5,8);
+            const TCHAR* BtnText=I==0 ? TEXT("배달 출발!") : I==1 ? TEXT("스테이지 선택") : TEXT("도움말");
+            D.Text(BtnText,B.X+53,B.Y+B.H/2-2,I==2?32:34,268,Locked?Color(0xb1bbcf):Ink,true);
+            if(Locked) D.Lock(B.X+B.W-49,B.Y+B.H/2,.64f);
             else if(Focus) D.Text(TEXT("▶▶"),B.X+B.W-54,B.Y+B.H/2,23,54,Ink,true,.5f);
+            else if(I==2) D.Text(TEXT("?"),B.X+B.W-48,B.Y+B.H/2-1,30,44,Ink,true,.5f);
             D.EndTilt();
         }
         Canvas->Canvas->PopTransform();
@@ -361,6 +464,207 @@ void ACourierHUD::DrawMenu(const ACourier* P)
             DrawRect(FLinearColor(1,.94f,.75f,.8f*Flash),0,0,Canvas->SizeX,Canvas->SizeY);
             if(Exit>=1.f) return;
         }
+    }
+    else if(P->Screen==ACourier::EScreen::Help)
+    {
+        // Spoiler-free 3-tab Help Screen (ZERO in-game screenshots!)
+        const FLinearColor Coral=Color(0xff6b7a);
+        D.Tilt(108,59,-3.f);
+        D.Badge(Back,Red,Ink,4,4);
+        D.Text(TEXT("◀ 타이틀"),111,56,22,137,Cream,true,.5f);
+        D.EndTilt();
+        D.Tilt(300,55,-2.f);
+        D.Text(TEXT("도움말"),214,50,51,210,Gold,true,0.f,5,Red);
+        D.EndTilt();
+
+        const TCHAR* TabNames[3]={TEXT("1. 기본 조작"),TEXT("2. 오브젝트"),TEXT("3. 점수 · 팁")};
+        for(int32 T=0; T<3; ++T)
+        {
+            const FMenuRect TB=HelpTabBtn(T);
+            const bool Active=(P->HelpTab==T);
+            D.Tilt(TB.X+TB.W*.5f,TB.Y+TB.H*.5f,Active ? -1.5f : 1.f);
+            D.Badge(TB,Active ? Mint : Color(0x233362),Active ? Gold : Ink,4,5);
+            D.Text(TabNames[T],TB.X+TB.W*.5f,TB.Y+TB.H*.5f-1.f,24,TB.W-20.f,Active ? Ink : Cream,true,.5f);
+            D.EndTilt();
+        }
+
+        if(P->HelpTab==0)
+        {
+            // TAB 0: 기본 조작 (Controls + 3-Step Jump Guide)
+            D.Badge({36,114,650,544},Color(0x162143),Ink,5,7);
+            D.Box(41,119,640,8,Mint);
+            D.Text(TEXT("핵심 조작법"),62,154,30,300,Gold,true,0,3);
+
+            struct FKeyRow { const TCHAR* Key; const TCHAR* Title; const TCHAR* Desc1; const TCHAR* Desc2; FLinearColor TagCol; bool RedCap; };
+            const FKeyRow Rows[4]={
+                {TEXT("W / S"), TEXT("앞뒤 기울이기 · 공중제비"),
+                 TEXT("지상에서 몸을 앞뒤로 기울여 발사 각도를 맞춥니다."),
+                 TEXT("관성이 남으니 반대 키로 균형! 공중에서 길게 누르면 공중제비!"), Mint, false},
+                {TEXT("A / D"), TEXT("좌우 방향 회전"),
+                 TEXT("지상과 공중 모두 같은 방향으로 몸을 좌우 회전합니다."),
+                 TEXT("공중에서는 좌우 수평 미세 이동도 함께 적용됩니다."), Color(0x65caff), false},
+                {TEXT("SPACE"), TEXT("점프 충전 & 발사"),
+                 TEXT("바닥에 닿은 상태에서 약 0.6초 꾹 누르면 최대 충전! 놓으면 발사!"),
+                 TEXT("한쪽만 닿아 있으면 발사 속력이 70%로 줄고 회전이 섞입니다."), Gold, false},
+                {TEXT("SHIFT"), TEXT("슬로우 모션 (0.25배속)"),
+                 TEXT("왼쪽 Shift를 누르는 동안 물리·시간이 0.25배속으로 느려집니다."),
+                 TEXT("한 판에 실제 시간 총 6초까지 나눠 사용 · 재시작 시 복구!"), Coral, true}
+            };
+            for(int32 I=0; I<4; ++I)
+            {
+                const float Y=188.f+I*112.f;
+                D.Badge({56,Y,610,98},Panel,Ink,3,4);
+                D.Keycap(70,Y+21,116,54,Rows[I].Key,Rows[I].RedCap?Red:Rows[I].TagCol==Gold?Gold:Cream,Rows[I].RedCap?Cream:Ink);
+                D.Text(Rows[I].Title,202,Y+24,23,448,Rows[I].TagCol,true);
+                D.Text(Rows[I].Desc1,202,Y+54,17,448,Cream);
+                D.Text(Rows[I].Desc2,202,Y+77,17,448,Color(0xc5d2f0));
+            }
+
+            // Right column: Shortcuts + 3-Step Jump Guide (pure geometric diagram, NO in-game photos!)
+            D.Badge({704,114,540,264},Color(0x162143),Ink,5,7);
+            D.Box(709,119,530,8,Gold);
+            D.Text(TEXT("편의 단축키"),730,152,28,280,Gold,true,0,3);
+
+            const TPair<const TCHAR*,const TCHAR*> Utils[4]={
+                {TEXT("TAB"),   TEXT("누르는 동안 전체 코스 지도 미리보기 (출발 전 시간 정지)")},
+                {TEXT("R"),     TEXT("현재 코스 즉시 재시작 (타이머 · 슬로우 · 아이템 초기화)")},
+                {TEXT("ENTER"), TEXT("배달 성공 후 다음 스테이지 이동 (Space: 결과 연출 스킵)")},
+                {TEXT("ESC"),   TEXT("스테이지 선택으로 이동 (최초 배달 출발 후 해금)")}
+            };
+            for(int32 I=0; I<4; ++I)
+            {
+                const float Y=184.f+I*46.f;
+                D.Keycap(726,Y,86,36,Utils[I].Key,I==0?Mint:I==1?Gold:Cream,Ink);
+                D.Text(Utils[I].Value,826,Y+18,17,400,Cream);
+            }
+
+            D.Badge({704,394,540,264},Color(0x162143),Ink,5,7);
+            D.Box(709,399,530,8,Red);
+            D.Text(TEXT("첫 점프 3단계 요령"),730,432,28,340,Mint,true,0,3);
+
+            const TPair<const TCHAR*,const TCHAR*> Steps[3]={
+                {TEXT("STEP 1"), TEXT("Space를 꾹 눌러 점프 100% 충전 (약 0.6초)")},
+                {TEXT("STEP 2"), TEXT("W로 앞으로 약 27~30° 기울이기 (과하면 S로 살짝 보정)")},
+                {TEXT("STEP 3"), TEXT("Space를 놓아 발사! 공중에서 Shift로 착지 각도 조준")}
+            };
+            for(int32 I=0; I<3; ++I)
+            {
+                const float Y=466.f+I*58.f;
+                D.Badge({726,Y,94,40},I==0?Gold:I==1?Mint:Red,Ink,3,3);
+                D.Text(Steps[I].Key,773,Y+20,18,84,I==2?Cream:Ink,true,.5f);
+                D.Text(Steps[I].Value,834,Y+20,18,392,Cream);
+            }
+        }
+        else if(P->HelpTab==1)
+        {
+            // TAB 1: 오브젝트 (6 Pop-Art Vector Icon Cards — ZERO in-game screenshots!)
+            struct FObjCard { const TCHAR* Name; const TCHAR* Tag; const TCHAR* Line1; const TCHAR* Line2; const TCHAR* Line3; FLinearColor Accent; FLinearColor TextAccent; };
+            const FObjCard Cards[6]={
+                {TEXT("민트색 현관"), TEXT("배달 목표"),
+                 TEXT("민트색 현관 구역에 닿으면"),
+                 TEXT("착지하지 않아도 즉시 배달 성공!"),
+                 TEXT("공중으로 스쳐 들어가도 인정됩니다."), Mint, Mint},
+                {TEXT("비눗방울 회중시계"), TEXT("+2초 연장"),
+                 TEXT("공중의 회중시계에 닿으면"),
+                 TEXT("제한시간이 +2초 늘어납니다."),
+                 TEXT("시계마다 한 판에 한 번 획득 가능!"), Gold, Gold},
+                {TEXT("가드 · 선인장"), TEXT("위험 장애물"),
+                 TEXT("발판으로 딛고 점프할 수 없습니다."),
+                 TEXT("낮은 탄도는 그대로 막히므로"),
+                 TEXT("충분히 높게 뛰어넘어 통과하세요!"), Red, Coral},
+                {TEXT("반발 벽 · 핀볼 범퍼"), TEXT("고탄성 반사"),
+                 TEXT("강한 반발력으로 튕겨내는 벽입니다."),
+                 TEXT("꺾인 골목이나 코너에서 벽 도탄"),
+                 TEXT("(당구샷) 지름길로 활용할 수 있어요!"), Color(0xff9a32), Color(0xffa94d)},
+                {TEXT("얼음 · 소금 & 제동판"), TEXT("특수 지형"),
+                 TEXT("얼음과 소금 평원은 매우 미끄럽습니다."),
+                 TEXT("착지 후 미끄러지다 끝의 고마찰"),
+                 TEXT("나무 제동판에서 다음 점프를 노리세요!"), Color(0x65caff), Color(0x65caff)},
+                {TEXT("좁은 창문 · 바늘구멍"), TEXT("비밀 지름길"),
+                 TEXT("평소 상태로는 통과할 수 없는 틈!"),
+                 TEXT("안전한 우회 길로 돌아가거나,"),
+                 TEXT("특별한 방법으로 지름길 돌파 가능!"), Gold, Gold}
+            };
+            for(int32 I=0; I<6; ++I)
+            {
+                const int32 Col=I%3, Row=I/3;
+                const float X=36.f+Col*408.f;
+                const float Y=114.f+Row*276.f;
+                const FMenuRect B{X,Y,392.f,260.f};
+                D.Badge(B,Color(0x162143),Ink,5,7);
+                D.Box(X+5,Y+5,B.W-10,8,Cards[I].Accent);
+                D.ObjectIcon(I,X+64,Y+78);
+                D.Badge({X+124,Y+26,112,28},Ink,Cards[I].Accent,2,2);
+                D.Text(Cards[I].Tag,X+180,Y+40,15,100,Cards[I].TextAccent,true,.5f);
+                D.Text(Cards[I].Name,X+124,Y+82,25,252,Cream,true);
+                D.Box(X+20,Y+136,B.W-40,2,Color(0x324268));
+                D.Text(Cards[I].Line1,X+22,Y+160,18,B.W-44,Cream);
+                D.Text(Cards[I].Line2,X+22,Y+188,18,B.W-44,Cream);
+                D.Text(Cards[I].Line3,X+22,Y+218,17,B.W-44,Cards[I].TextAccent);
+            }
+        }
+        else
+        {
+            // TAB 2: 점수 · 팁 (Score Breakdown + Star Ratings + 5 Spoiler-Safe Tips)
+            D.Badge({36,114,594,544},Color(0x162143),Ink,5,7);
+            D.Box(41,119,584,8,Gold);
+            D.Text(TEXT("배달 점수표"),62,154,30,280,Gold,true,0,3);
+
+            struct FScoreRow { const TCHAR* Name; const TCHAR* Cond; const TCHAR* Pts; FLinearColor Col; };
+            const FScoreRow SRows[5]={
+                {TEXT("기본 배달"), TEXT("제한시간 내 / 0초 후 추가 돌파"), TEXT("+1,000 / +700"), Coral},
+                {TEXT("공중제비"),  TEXT("공중 앞·뒤 300° 회전마다"),      TEXT("+250"),          Mint},
+                {TEXT("남은 시간"), TEXT("8초↑ / 6초↑ / 3초↑"),            TEXT("+300/+200/+100"),Gold},
+                {TEXT("소요 시간"), TEXT("4초↓ / 8초↓ / 14초↓"),           TEXT("+200/+100/+50"), Color(0x65caff)},
+                {TEXT("고속 돌파"), TEXT("도착 속력 6 m/s 이상"),          TEXT("+200"),          Cream}
+            };
+            for(int32 I=0; I<5; ++I)
+            {
+                const float Y=186.f+I*58.f;
+                D.Badge({56,Y,554,48},Panel,Ink,3,3);
+                D.Text(SRows[I].Name,74,Y+24,20,104,SRows[I].Col,true);
+                D.Text(SRows[I].Cond,186,Y+24,17,228,Cream);
+                D.Text(SRows[I].Pts,594,Y+24,20,165,Gold,true,1.f);
+            }
+
+            D.Badge({56,488,554,148},Color(0x111a36),Gold,4,4);
+            D.Text(TEXT("별점 & 코스 해금 기준"),78,518,22,300,Gold,true);
+            D.Stars(128,566,14,1); D.Text(TEXT("배달 성공 (다음 코스 해금!)"),196,566,18,380,Cream);
+            D.Stars(128,604,14,2); D.Text(TEXT("1,100점↑"),196,604,18,108,Mint,true);
+            D.Stars(364,604,14,3); D.Text(TEXT("1,400점↑"),432,604,18,140,Gold,true);
+
+            // Right column: 5 Practical Tips
+            D.Badge({648,114,596,544},Color(0x162143),Ink,5,7);
+            D.Box(653,119,586,8,Mint);
+            D.Text(TEXT("알아두면 좋은 배달 꿀팁"),674,154,30,420,Mint,true,0,3);
+
+            struct FTipRow { const TCHAR* Num; const TCHAR* Head; const TCHAR* Body; FLinearColor BadgeCol; FLinearColor HeadCol; bool DarkText; };
+            const FTipRow TRows[5]={
+                {TEXT("01"), TEXT("0초가 되어도 포기하지 마세요!"),
+                 TEXT("제한시간 10초가 끝나도 5초간 마지막 기회! 현관에 닿으면 700점 성공!"), Red, Coral, false},
+                {TEXT("02"), TEXT("넘어져도 즉시 실패가 아닙니다!"),
+                 TEXT("코스 아래 추락이나 종료 조건 전까지는 끝까지 배달 기회가 남아요."), Gold, Gold, true},
+                {TEXT("03"), TEXT("출발 전엔 시계가 흐르지 않아요!"),
+                 TEXT("첫 키 입력 전까지 10초 정지! Tab 지도로 미리 동선을 살펴보세요."), Mint, Mint, true},
+                {TEXT("04"), TEXT("슬로우 모션은 점수 감점 없음!"),
+                 TEXT("Shift 0.25배속을 써도 시간 보너스와 3성 조건이 그대로 유지됩니다."), Color(0x65caff), Color(0x65caff), true},
+                {TEXT("05"), TEXT("공중제비 +250점 노리기"),
+                 TEXT("완충 후 약 16°로 높게 뛰며 W를 꾹! 착지 직전 Shift로 각도 정리!"), Gold, Gold, true}
+            };
+            for(int32 I=0; I<5; ++I)
+            {
+                const float Y=186.f+I*90.f;
+                D.Badge({668,Y,556,78},Panel,Ink,3,4);
+                D.Badge({680,Y+15,48,48},TRows[I].BadgeCol,Ink,3,2);
+                D.Text(TRows[I].Num,704,Y+39,22,40,TRows[I].DarkText?Ink:Cream,true,.5f);
+                D.Text(TRows[I].Head,744,Y+24,20,466,TRows[I].HeadCol,true);
+                D.Text(TRows[I].Body,744,Y+53,16,466,Cream);
+            }
+        }
+
+        D.Badge({242,664,796,34},Ink,Gold,2,0);
+        D.Text(TEXT("A / D · ← / → · 1~3 탭 전환       ·       ESC / Backspace 타이틀로 돌아가기"),
+            640,681,16,768,Cream,false,.5f);
     }
     else
     {

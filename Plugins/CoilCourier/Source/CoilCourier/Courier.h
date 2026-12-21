@@ -168,11 +168,11 @@ private:
     bool bCharging=false, bStarted=false, bSide=false, bHideHUD=false;
     // Stage 0 is reserved for the original physics fixtures.
     int32 Stage=1, PendingStage=INDEX_NONE, Vista=0;
-    enum class EScreen : uint8 { Title, Select, Departure, Playing };
+    enum class EScreen : uint8 { Title, Select, Help, Departure, Playing };
     EScreen Screen=EScreen::Title;
     EScreen WipeTarget=EScreen::Title;
     bool bScreenChange=false;
-    int32 TitleChoice=0, SelectedStage=1;
+    int32 TitleChoice=0, SelectedStage=1, HelpTab=0;
     FVector2D LastPointer=FVector2D(-1,-1);
     UPROPERTY() TObjectPtr<UCourierRecords> Records;
     FString RecordSlot;
