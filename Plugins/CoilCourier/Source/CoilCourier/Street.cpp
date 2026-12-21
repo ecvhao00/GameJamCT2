@@ -1,9 +1,15 @@
 #include "Courier.h"
 #include "Components/BoxComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/DirectionalLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 
 namespace Street
@@ -51,6 +57,17 @@ UStaticMeshComponent* Ball(USceneComponent* Parent,FVector P,FVector Size,uint32
     return Shape(Parent,P,Size,C,FRotator::ZeroRotator,TEXT("Sphere"));
 }
 
+UMaterialInterface* KitschMat(const TCHAR* Name)
+{
+    return LoadObject<UMaterialInterface>(nullptr,*FString::Printf(TEXT("/CoilCourier/Vistas/Materials/%s.%s"),Name,Name));
+}
+
+void ApplyMat(UStaticMeshComponent* Mesh,const TCHAR* Name)
+{
+    if(!Mesh) return;
+    if(auto* M=KitschMat(Name)) Mesh->SetMaterial(0,M);
+}
+
 void Helix(USceneComponent* Root)
 {
     constexpr int N=36;
@@ -79,7 +96,8 @@ void ACourier::MakeMachine()
 {
     using namespace Street;
     Housing=Node(this,Body,FVector::ZeroVector);
-    Shape(Housing,{0,0,0},{68,108,164},Red);
+    auto* Cab=Shape(Housing,{0,0,0},{68,108,164},Red);
+    ApplyMat(Cab,TEXT("MI_K_ToyRed"));
     Shape(Housing,{0,0,78},{71,111,9},Cream);
     Shape(Housing,{0,0,-78},{71,111,9},Ink);
     // The dispenser faces the camera. The striped upper lip points downrange.
@@ -130,13 +148,14 @@ void ACourier::MakeCourse()
     Course=GetWorld()->SpawnActor<AActor>();
     auto* Root=Node(Course,nullptr,FVector::ZeroVector);
     Root->SetWorldRotation(FRotator(0,bSide?30:0,0));
+    // Exact invisible gameplay floor collider (42m x 32m, untouched for Check.cmd physics)
     Floor=Solid(Root,{0,0,-25},{4200,3200,50});
-    Shape(Root,{0,0,-26},{4200,3200,51},0x72C78D);
-    Shape(Root,{0,0,-4},{4200,635,8},0x597193);
+    // Compact visual boulevard road (-10m..+13.5m) so lakeside/desert vistas open right past the house
+    RoadMesh=Shape(Root,{175,0,-4},{2350,635,8},0x597193);
     for(int S:{-1,1})
     {
-        Shape(Root,{0,305.*S,0},{4200,7,1},Cream);
-        Shape(Root,{0,367.*S,0},{4200,91,1},0xCEDBD0);
+        Shape(Root,{175,305.*S,0},{2350,8,2},Cream);
+        SidewalkMeshes[S<0?0:1]=Shape(Root,{175,372.*S,1},{2350,126,10},0xCEDBD0);
         for(int I=-5;I<=8;++I)
             Shape(Root,{I*105.,S*195.,1},{54,6,1},Gold);
     }
@@ -170,7 +189,7 @@ void ACourier::MakeCourse()
     }
     Shape(Root,{796,0,236},{14,304,12},Mint);
     Solid(Root,{1019,0,216},{266,665,432});
-    Shape(Root,{987,0,216},{330,665,432},0xFFCD86);
+    HouseWallMesh=Shape(Root,{987,0,216},{330,665,432},0xFFCD86);
     Shape(Root,{820,0,120},{16,160,240},Cream);
     Shape(Root,{810,0,110},{15,136,220},Teal);
     Shape(Root,{800,0,151},{6,94,72},Glass);
@@ -181,7 +200,7 @@ void ACourier::MakeCourse()
         Shape(Root,{807,221.*S,152},{10,109,115},Blue);
         Shape(Root,{801,221.*S,152},{5,109,6},Cream);
         Shape(Root,{801,221.*S,152},{5,6,115},Cream);
-        Shape(Root,{985,175.*S,471},{440,393,31},Red,{-0.,0,19.*S});
+        RoofMeshes[S<0?0:1]=Shape(Root,{985,175.*S,471},{440,393,31},Red,{-0.,0,19.*S});
     }
     Shape(Root,{795,0,295},{40,180,59},Ink);
     for(int S:{-1,1})
@@ -196,44 +215,147 @@ void ACourier::MakeCourse()
     Shape(Root,{493,238,57},{438,26,114},0xBF6249);
     Shape(Root,{493,238,109},{440,29,10},Cream);
     for(int I=0;I<4;++I) Shape(Root,{305.+125*I,238,57},{11,29,112},0x904338);
-    // A striped canopy, chimney and gate posts frame the destination.
+    // Chimney & striped canopy
     Shape(Root,{1020,222,522},{72,69,182},0x99443D);
     Shape(Root,{1020,222,610},{87,85,19},Cream);
     for(int I=-5;I<=5;++I)
         Shape(Root,{794,I*21.,342},{97,21,13},I%2?Red:Cream,{14,0,0});
-    for(int S:{-1,1})
+
+    // Non-colliding Kitsch Vista Backdrop StaticMesh attached to Course (rotates with T!)
+    VistaMesh=NewObject<UStaticMeshComponent>(Course);
+    VistaMesh->SetupAttachment(Root);
+    VistaMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    VistaMesh->SetGenerateOverlapEvents(false);
+    VistaMesh->SetCanEverAffectNavigation(false);
+    VistaMesh->SetCastShadow(true);
+    VistaMesh->RegisterComponent();
+
+    // Unlit 360-degree Gradient SkyDome + Glowing Sun Disc
+    SkyDome=NewObject<UStaticMeshComponent>(Course);
+    SkyDome->SetupAttachment(Root);
+    SkyDome->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+    SkyDome->SetRelativeScale3D(FVector(4500.0));
+    SkyDome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    SkyDome->SetGenerateOverlapEvents(false);
+    SkyDome->SetCanEverAffectNavigation(false);
+    SkyDome->SetCastShadow(false);
+    SkyDome->RegisterComponent();
+
+    ApplyVista();
+}
+
+void ACourier::ApplyVista()
+{
+    using namespace Street;
+    if(!Course || !VistaMesh || !SkyDome) return;
+
+    struct FThemeSpec
     {
-        Shape(Root,{710,294.*S,49},{102,55,96},0x44A460);
-        Ball(Root,{710,294.*S,98},{118,74,71},0x7BD643);
-        Shape(Root,{575,275.*S,89},{10,10,178},Navy);
-        Shape(Root,{575,275.*S,179},{31,31,36},Cream,{},TEXT("Cube"),1.6f);
-        Shape(Root,{575,275.*S,202},{43,43,9},Ink);
-    }
-    for(int S:{-1,1})
-        for(int I=0;I<8;++I)
+        const TCHAR* MeshPath;
+        const TCHAR* RoadMat;
+        const TCHAR* HouseMat;
+        const TCHAR* RoofMat;
+        uint32 Horizon, Mid, Zenith, SunCol, FogCol, LightCol, SkyCol, LowerCol;
+        FVector SunDir; // Unit vector pointing FROM origin TOWARD the sun in Course space (+X fwd, +Y right, +Z up)
+        float SunGlow, SunIntensity, SkyIntensity, FogDensity, FogStart, FogMax;
+    };
+
+    static const FThemeSpec Themes[3]={
+        // 0: City Daytime (Bright azure sky, front-left daylight, diorama cardboard + foam + toy plastic)
         {
-            double X=400.*I-1180, Y=S*(548.+(I%3)*125);
-            Shape(Root,{X,Y,112},{33,33,224},0x81583F,{},TEXT("Cylinder"));
-            Ball(Root,{X,Y,240},{218,218,250.0+(I%2)*110},I%2?0x27AB79:0x82D84D);
-            Ball(Root,{X-41,Y-36,329},{121,121,124},0x95D84B);
-            const double Top=449.+I%3*100;
-            Shape(Root,{X,1150.*S,Top*.5},{365,415,Top},I%2?0xE7AA89:0x8FC0C2);
-            Shape(Root,{X,1150.*S,Top},{391,438,22},Cream);
-            for(int K:{-1,1})
-            {
-                Shape(Root,{X+K*85.,937.*S,Top-116},{102,14,126},Navy);
-                Shape(Root,{X+K*85.,929.*S,Top-116},{87,8,110},K==1?Glass:Cream);
-                Shape(Root,{X+K*85.,925.*S,Top-116},{7,9,112},Navy);
-            }
-        }
-    // Sky panels are distant and non-colliding.
-    for(int J=0;J<4;++J)
+            TEXT("/CoilCourier/Vistas/Meshes/SM_Vista_City.SM_Vista_City"),
+            TEXT("MI_K_RoadCity"), TEXT("MI_K_HouseClayCity"), TEXT("MI_K_ToyRoof"),
+            0xDAF0FF, 0x5BB2F5, 0x1664C8, 0xFFFCEB, 0xB8E0FC, 0xFFF8EB, 0xC6E4FF, 0x628099,
+            FVector(-0.48,-0.55,0.68), 0.55f, 3.8f, 1.35f, 0.0045f, 4500.f, 0.68f
+        },
+        // 1: Forest & Lake Morning (Golden low morning sun over alpine lake, shiny plastic pines vs granite/wood)
+        {
+            TEXT("/CoilCourier/Vistas/Meshes/SM_Vista_Forest.SM_Vista_Forest"),
+            TEXT("MI_K_RoadForest"), TEXT("MI_K_HouseClayFor"), TEXT("MI_K_ToyRoof"),
+            0xFFF0CF, 0x82CEF2, 0x327FD6, 0xFFE8A4, 0xD8EFF5, 0xFFEBBE, 0xD6EEFA, 0x4E757A,
+            FVector(0.83,0.48,0.28), 1.15f, 3.6f, 1.75f, 0.0075f, 3200.f, 0.72f
+        },
+        // 2: Desert Sunset (Fiery golden-amber sunset, cracked desert mud vs glazed ceramic cacti & clay mesas)
+        {
+            TEXT("/CoilCourier/Vistas/Meshes/SM_Vista_Desert.SM_Vista_Desert"),
+            TEXT("MI_K_RoadDesert"), TEXT("MI_K_HouseClayDes"), TEXT("MI_K_ToyRoofDes"),
+            0xFFCB70, 0xE86A44, 0x2B2F70, 0xFFE694, 0xF29F68, 0xFFB466, 0xFFBC8A, 0x7A4834,
+            FVector(0.915,-0.34,0.20), 1.45f, 4.2f, 1.85f, 0.0068f, 3600.f, 0.74f
+        },
+    };
+
+    const FThemeSpec& T=Themes[FMath::Clamp(Vista,0,2)];
+
+    if(auto* SM=LoadObject<UStaticMesh>(nullptr,T.MeshPath))
+        VistaMesh->SetStaticMesh(SM);
+
+    ApplyMat(RoadMesh,T.RoadMat);
+    ApplyMat(SidewalkMeshes[0],TEXT("MI_K_SidewalkCity"));
+    ApplyMat(SidewalkMeshes[1],TEXT("MI_K_SidewalkCity"));
+    ApplyMat(HouseWallMesh,T.HouseMat);
+    ApplyMat(RoofMeshes[0],T.RoofMat);
+    ApplyMat(RoofMeshes[1],T.RoofMat);
+
+    // Rotate SunDir into world space when right-30 course (T) is active
+    const FRotator CourseYaw(0,bSide?30.:0.,0);
+    const FVector WorldSunDir=CourseYaw.RotateVector(T.SunDir).GetSafeNormal();
+
+    if(auto* SkyBase=KitschMat(TEXT("M_KitschSkyDome")))
     {
-        FRotator R(0,90.*J,0);
-        auto* Sky=Shape(Root,R.Vector()*6500,{10,13100,14000},0x6AC6F2,R,TEXT("Cube"),1.1f);
-        Sky->SetCastShadow(false);
-        for(int K=0;K<5;++K)
-            Ball(Root,R.RotateVector({5200.,2100.*K-4200.,890.+K%2*650}),{1310,1540,410},Cream)->SetCastShadow(false);
+        auto* SkyDyn=UMaterialInstanceDynamic::Create(SkyBase,SkyDome);
+        SkyDyn->SetVectorParameterValue(TEXT("HorizonColor"),Color(T.Horizon));
+        SkyDyn->SetVectorParameterValue(TEXT("MidColor"),Color(T.Mid));
+        SkyDyn->SetVectorParameterValue(TEXT("ZenithColor"),Color(T.Zenith));
+        SkyDyn->SetVectorParameterValue(TEXT("SunColor"),Color(T.SunCol));
+        SkyDyn->SetVectorParameterValue(TEXT("SunDir"),FLinearColor(WorldSunDir.X,WorldSunDir.Y,WorldSunDir.Z,1.f));
+        SkyDyn->SetScalarParameterValue(TEXT("SunGlow"),T.SunGlow);
+        SkyDome->SetMaterial(0,SkyDyn);
+    }
+
+    // Update level's DirectionalLight_0 dynamically
+    for(TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+    {
+        if(auto* Comp=Cast<UDirectionalLightComponent>(It->GetLightComponent()))
+        {
+            Comp->SetMobility(EComponentMobility::Movable);
+            It->SetActorRotation((-WorldSunDir).Rotation());
+            Comp->SetLightColor(Color(T.LightCol));
+            Comp->SetIntensity(T.SunIntensity);
+        }
+    }
+
+    // Spawn/update SkyLight + ExponentialHeightFog actor dynamically
+    if(!IsValid(Atmosphere))
+    {
+        Atmosphere=GetWorld()->SpawnActor<AActor>();
+        auto* AtmRoot=Node(Atmosphere,nullptr,FVector::ZeroVector);
+        auto* SkyL=NewObject<USkyLightComponent>(Atmosphere);
+        SkyL->SetupAttachment(AtmRoot);
+        SkyL->SetMobility(EComponentMobility::Movable);
+        SkyL->SourceType=SLS_CapturedScene;
+        SkyL->bLowerHemisphereIsBlack=false;
+        SkyL->RegisterComponent();
+
+        auto* Fog=NewObject<UExponentialHeightFogComponent>(Atmosphere);
+        Fog->SetupAttachment(AtmRoot);
+        Fog->SetMobility(EComponentMobility::Movable);
+        Fog->RegisterComponent();
+    }
+
+    if(auto* SkyL=Atmosphere->FindComponentByClass<USkyLightComponent>())
+    {
+        SkyL->SetLightColor(Color(T.SkyCol));
+        SkyL->SetIntensity(T.SkyIntensity);
+        SkyL->SetLowerHemisphereColor(Color(T.LowerCol));
+        SkyL->RecaptureSky();
+    }
+    if(auto* Fog=Atmosphere->FindComponentByClass<UExponentialHeightFogComponent>())
+    {
+        Fog->SetFogInscatteringColor(Color(T.FogCol));
+        Fog->SetFogDensity(T.FogDensity);
+        Fog->SetFogHeightFalloff(0.055f);
+        Fog->SetStartDistance(T.FogStart);
+        Fog->SetFogMaxOpacity(T.FogMax);
     }
 }
 

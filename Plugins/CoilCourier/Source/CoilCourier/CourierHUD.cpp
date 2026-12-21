@@ -34,6 +34,9 @@ void ACourierHUD::DrawHUD()
             Box(-463,82,308,40,Ink);
             Label(Timed?TEXT("F6   시간제한 끄기"):
                 FString::Printf(TEXT("F6   시간제한 켜기  ·  %.1f초"),Clock),-463,102,1.f,Timed?White:Mint);
+            static const TCHAR* VistaNames[]={TEXT("도시  낮"),TEXT("숲·호수  오전"),TEXT("사막  석양")};
+            Box(-463,125,308,38,Ink);
+            Label(FString::Printf(TEXT("V   배경  ·  %s"),VistaNames[FMath::Clamp(P->Vista,0,2)]),-463,144,.95f,Gold);
         }
         if(GetWorld()->GetTimeSeconds()<P->BonusUntil && !P->bBlown)
         {

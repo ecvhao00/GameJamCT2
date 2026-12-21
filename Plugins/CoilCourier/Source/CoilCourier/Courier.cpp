@@ -53,7 +53,7 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
     PC->SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
     Controls=NewObject<UInputMappingContext>(this);
     const FKey Keys[]={EKeys::W,EKeys::S,
-        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6};
+        EKeys::A,EKeys::D,EKeys::SpaceBar,EKeys::R,EKeys::T,EKeys::F6,EKeys::V};
     for(int32 I=0;I<UE_ARRAY_COUNT(Keys);++I)
     {
         auto* Action=NewObject<UInputAction>(Controls);
@@ -214,6 +214,11 @@ void ACourier::Tick(float Dt)
     const uint16 Down=Held&~Blocked, Press=Down&~Last, Release=Last&~Down;
     Last=Down;
     if((Press&ToggleClock) && !bBlown && !Finished()) ToggleTimer(Now);
+    if(Press&ChangeVista)
+    {
+        Vista=(Vista+1)%3;
+        ApplyVista();
+    }
     if((Press&Retry) || (!bStarted && (Press&ChangeRoute)))
     {
         if(!(Press&Retry))

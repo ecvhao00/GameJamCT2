@@ -30,7 +30,7 @@ public:
 enum ECourierButton : uint16
 {
     ForwardLean=1, BackLean=2, TurnLeft=4, TurnRight=8,
-    Spring=16, Retry=32, ChangeRoute=64, ToggleClock=128
+    Spring=16, Retry=32, ChangeRoute=64, ToggleClock=128, ChangeVista=256
 };
 
 UCLASS()
@@ -61,6 +61,13 @@ private:
     UPROPERTY() TObjectPtr<UPrimitiveComponent> Floor;
     UPROPERTY() TObjectPtr<UPrimitiveComponent> Wall;
     UPROPERTY() TObjectPtr<UBoxComponent> Goal;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> VistaMesh;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> SkyDome;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> RoadMesh;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> HouseWallMesh;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> SidewalkMeshes[2];
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> RoofMeshes[2];
+    UPROPERTY() TObjectPtr<AActor> Atmosphere;
     UPROPERTY() TObjectPtr<USceneComponent> Legs[2];
     UPROPERTY() TObjectPtr<USceneComponent> Coils[2];
     UPROPERTY() TObjectPtr<USceneComponent> Bomb;
@@ -78,6 +85,7 @@ private:
     bool bClockEnabled=true;
     double FrozenTime=10;
     bool bCharging=false, bStarted=false, bSide=false;
+    int32 Vista=0;
     int32 LaunchCount=0;
     FVector Previous=FVector::ZeroVector;
     FVector CabinetCenter() const { return Housing->GetComponentLocation(); }
@@ -107,6 +115,7 @@ private:
     void AnimateBurst(double Now);
     void MakeMachine();
     void MakeCourse();
+    void ApplyVista();
     void Sound(FName Name);
     void Look();
     double Tilt() const;

@@ -15,10 +15,31 @@ void ACourier::DriveChecks(float Dt)
 {
     static const bool Check=FParse::Param(FCommandLine::Get(),TEXT("CoilCheck"));
     static const bool Photo=FParse::Param(FCommandLine::Get(),TEXT("CoilPhoto"));
-    if(!Check && !Photo) return;
+    static const bool VistaPhoto=FParse::Param(FCommandLine::Get(),TEXT("CoilVistaPhoto"));
+    if(!Check && !Photo && !VistaPhoto) return;
     static int Step=0,F=0,Bad=0;
     static double Mark=0;
     ++F;
+    if(VistaPhoto)
+    {
+#if WITH_EDITOR
+        if(F==25) FAssetCompilingManager::Get().FinishAllCompilation();
+#endif
+        Held=0;
+        // 3 themes x 2 shots (ground + elevated mid-jump vista)
+        if(F==60 || F==150 || F==240)
+        {
+            Vista=(F==60)?0:(F==150?1:2);
+            ApplyVista();
+            SetActorLocationAndRotation(FVector(0,0,StartHeight),FQuat::Identity,false,nullptr,ETeleportType::ResetPhysics);
+        }
+        if(F==85 || F==175 || F==265) FScreenshotRequest::RequestScreenshot(false);
+        if(F==95 || F==185 || F==275)
+            SetActorLocationAndRotation(FVector(0,0,660),FQuat::Identity,false,nullptr,ETeleportType::ResetPhysics);
+        if(F==115 || F==205 || F==295) FScreenshotRequest::RequestScreenshot(false);
+        if(F>310) FPlatformMisc::RequestExit(false);
+        return;
+    }
     if(Photo)
     {
 #if WITH_EDITOR
