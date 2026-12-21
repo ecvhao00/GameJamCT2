@@ -177,7 +177,8 @@ void ACourier::ResetRun()
     TakeoffZ=0.;
     ResetTimePickups();
     Failure.Reset();
-    Deadline=BurstAt=Rest=BonusUntil=0;
+    Deadline=BurstAt=Rest=BonusUntil=FinishedAt=0;
+    BonusStart=-10.;
     Score={};
     Awards=0;
     LastBeep=4;

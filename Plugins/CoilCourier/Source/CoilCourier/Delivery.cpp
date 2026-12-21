@@ -81,6 +81,7 @@ void ACourier::Finish(int32 Points,const TCHAR* Reason)
         Sound(bBlown?TEXT("Delivered"):TEXT("Chime"));
     }
     Failure=Reason;
+    FinishedAt=GetWorld()->GetTimeSeconds();
     Deadline=0;
     Charge=0;
     bCharging=false;
@@ -113,6 +114,7 @@ void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Relea
         PopTimePickup(Index,Now);
         if(bClockEnabled) Deadline+=2.;
         else FrozenTime+=2.;
+        BonusStart=Now;
         BonusUntil=Now+1.;
         Sound(TEXT("Bonus"));
     }

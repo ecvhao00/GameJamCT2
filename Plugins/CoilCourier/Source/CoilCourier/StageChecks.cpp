@@ -14,6 +14,139 @@
 
 void ACourier::CheckStages(float Dt)
 {
+    static const bool UIVerify=FParse::Param(FCommandLine::Get(),TEXT("CoilUIVerify"));
+    if(UIVerify)
+    {
+        static int32 F=0;
+        ++F;
+#if WITH_EDITOR
+        if(F==22) FAssetCompilingManager::Get().FinishAllCompilation();
+#endif
+        const double Now=GetWorld()->GetTimeSeconds();
+        Held=0;
+        // Shot 00: 시안 1 기본 HUD (노보더, 차지바 없음)
+        if(F==42) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
+
+        // Shot 01: Tab 지도 (시안 1 스타일 통합)
+        if(F==48) SelectStage(2);
+        if(F>=50 && F<=62) Held=ViewMap;
+        if(F==58) FScreenshotRequest::RequestScreenshot(false);
+
+        // Shot 02: 시안 2 (+2.00 획득 팝업 + 슬로우 활성)
+        if(F==68) SelectStage(1);
+        if(F>=72 && F<=108) Held=Spring|(F>=92?ForwardLean:0);
+        if(F>=109 && F<=165) Held=ForwardLean|(F>=125?SlowMotion:0);
+        if(F==142) { BonusStart=Now-0.2; BonusUntil=Now+0.8; if(Flips<1) Flips=1; }
+        if(F==144) FScreenshotRequest::RequestScreenshot(false);
+
+        // Shot 03: 시안 3 (0.00 폭발 직후 Don't give up! + TIP 제거)
+        if(F==170) SelectStage(1);
+        if(F==175) Held=Spring;
+        if(F==177) Deadline=Now;
+        if(F==197) FScreenshotRequest::RequestScreenshot(false);
+
+        // Shots 04, 05, 06, 07: 시안 4 (Delivery Success!!) -> 시안 6 슬라이드 중 -> 왼쪽 끝 퉁! 반동 -> 풀스크린 안착!
+        if(F==210) SelectStage(1);
+        if(F==214) Held=Spring;
+        if(F==217)
+        {
+            Flips=1;
+            Body->SetWorldLocationAndRotation(FVector(660,0,165),FRotator(-12,0,0),false,nullptr,ETeleportType::TeleportPhysics);
+            Body->SetPhysicsLinearVelocity(FVector(645,0,-60));
+            StartedAt=Now-2.8;
+            Deadline=Now+9.2;
+            Previous=FVector(580,0,170);
+        }
+        // At 60 fps: F=218 finishes!
+        // +20 frames (0.33s) = 시안 4 (Delivery Success!!)
+        if(F==238) FScreenshotRequest::RequestScreenshot(false);
+        // +52 frames (0.87s) = 시안 6 우->좌 슬라이드 진입 중
+        if(F==270) FScreenshotRequest::RequestScreenshot(false);
+        // +68 frames (1.13s) = 시안 6 왼쪽 끝 부딪혀 퉁! 반동 중
+        if(F==286) FScreenshotRequest::RequestScreenshot(false);
+        // +95 frames (1.58s) = 시안 6 풀스크린 완전 안착!
+        if(F==313) FScreenshotRequest::RequestScreenshot(false);
+
+        // Shot 08: 시안 5 (Delivery Failed.. + 사유 + R 키로 다시 도전!)
+        if(F==325) SelectStage(1);
+        if(F==329) Held=Spring;
+        if(F==331) { Body->SetWorldLocationAndRotation(FVector(210,0,65),FRotator(-85,12,0),false,nullptr,ETeleportType::TeleportPhysics); Deadline=Now; }
+        if(F==365 && !Finished()) Finish(0,TEXT("폭발 후 정지"));
+        if(F==380) FScreenshotRequest::RequestScreenshot(false);
+
+        if(F>395) FPlatformMisc::RequestExit(false);
+        return;
+    }
+    static const bool UIRef=FParse::Param(FCommandLine::Get(),TEXT("CoilUIRefPhoto"));
+    if(UIRef)
+    {
+        static int32 F=0;
+        ++F;
+#if WITH_EDITOR
+        if(F==22) FAssetCompilingManager::Get().FinishAllCompilation();
+#endif
+        const double Now=GetWorld()->GetTimeSeconds();
+        Held=0;
+        // Pair 1 (00,01): Stage 01 Ready screen (UI ON / OFF)
+        if(F==42) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
+        if(F==46) { bHideHUD=true;  FScreenshotRequest::RequestScreenshot(false); }
+
+        // Pair 2 (02,03): Stage 02 Tab Overview Map (UI ON / OFF)
+        if(F==50) { bHideHUD=false; SelectStage(2); }
+        if(F>=52 && F<=68) Held=ViewMap;
+        if(F==60) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
+        if(F==64) { bHideHUD=true;  FScreenshotRequest::RequestScreenshot(false); }
+
+        // Pair 3 (04,05): Stage 02 Ground Full Charge + Yaw indicator (UI ON / OFF)
+        if(F==70) { bHideHUD=false; Held=Retry; }
+        if(F>=74 && F<=86) Held=Spring|TurnRight;
+        if(F>=87 && F<=122) Held=Spring;
+        if(F==115) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
+        if(F==119) { bHideHUD=true;  FScreenshotRequest::RequestScreenshot(false); }
+
+        // Pair 4 (06,07): Stage 01 Mid-Air Action (Flip gauge + Slow x0.25 + "+2.0 s" popup)
+        if(F==125) { bHideHUD=false; SelectStage(1); }
+        if(F>=128 && F<=165) Held=Spring|(F>=148?ForwardLean:0);
+        if(F>=166 && F<=250) Held=ForwardLean|(F>=195?SlowMotion:0);
+        if(F==220) { BonusUntil=Now+1.0; if(Flips<1) Flips=1; }
+        if(F==222) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
+        if(F==225) { bHideHUD=true;  FScreenshotRequest::RequestScreenshot(false); }
+
+        // Pair 5 (08,09): Stage 01 Post-Blast Flying Head/Arms/Springs (UI ON / OFF)
+        if(F==255) { bHideHUD=false; SelectStage(1); }
+        if(F==260) Held=Spring;
+        if(F==262) Deadline=Now;
+        if(F>=282 && F<=292) Held=SlowMotion;
+        if(F==284) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
+        if(F==287) { bHideHUD=true;  FScreenshotRequest::RequestScreenshot(false); }
+
+        // Pair 6 (10,11): Stage 01 Clear Screen with full 5-row score breakdown (UI ON / OFF)
+        if(F==298) { bHideHUD=false; SelectStage(1); }
+        if(F==302) Held=Spring;
+        if(F==305)
+        {
+            // Place at porch entrance with realistic flip + speed score so all 5 breakdown rows show!
+            Flips=1;
+            Body->SetWorldLocationAndRotation(FVector(660,0,165),FRotator(-12,0,0),false,nullptr,ETeleportType::TeleportPhysics);
+            Body->SetPhysicsLinearVelocity(FVector(645,0,-60));
+            StartedAt=Now-2.85;
+            Deadline=Now+9.15;
+            Previous=FVector(580,0,170);
+        }
+        if(F==315) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
+        if(F==319) { bHideHUD=true;  FScreenshotRequest::RequestScreenshot(false); }
+
+        // Pair 7 (12,13): Stage 01 Game Over Screen after blast rest (UI ON / OFF)
+        if(F==325) { bHideHUD=false; SelectStage(1); }
+        if(F==329) Held=Spring;
+        if(F==331) { Body->SetWorldLocationAndRotation(FVector(210,0,65),FRotator(-85,12,0),false,nullptr,ETeleportType::TeleportPhysics); Deadline=Now; }
+        if(F==365 && !Finished()) Finish(0,TEXT("폭발 후 정지"));
+        if(F==372) { bHideHUD=false; FScreenshotRequest::RequestScreenshot(false); }
+        if(F==376) { bHideHUD=true;  FScreenshotRequest::RequestScreenshot(false); }
+
+        if(F>385) FPlatformMisc::RequestExit(false);
+        return;
+    }
     static const bool Photo=FParse::Param(FCommandLine::Get(),TEXT("CoilStagePhoto"));
     if(!Photo) return;
     static int32 Frame=0;

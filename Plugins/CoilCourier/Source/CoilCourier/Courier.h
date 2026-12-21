@@ -13,6 +13,8 @@ class UMaterialInstanceDynamic;
 class UInputMappingContext;
 class USoundBase;
 class UPhysicalMaterial;
+class UFont;
+class UTexture2D;
 
 UCLASS()
 class COILCOURIER_API ACourierMode : public AGameModeBase
@@ -28,6 +30,14 @@ class COILCOURIER_API ACourierHUD : public AHUD
     GENERATED_BODY()
 public:
     virtual void DrawHUD() override;
+private:
+    UPROPERTY() TObjectPtr<UFont> DisplayFont;
+    UPROPERTY() TObjectPtr<UFont> BodyFont;
+    UPROPERTY() TObjectPtr<UTexture2D> ResultBgTex;
+    UPROPERTY() TObjectPtr<UTexture2D> SuccessBurstTex;
+    UPROPERTY() TObjectPtr<UTexture2D> VictoryIllustTex;
+    bool bAssetsLoaded=false;
+    void EnsureAssets();
 };
 
 enum ECourierButton : uint16
@@ -162,7 +172,7 @@ private:
     void AnimateTimePickups(double Now);
     UPROPERTY() TArray<TObjectPtr<AActor>> Debris;
     UPROPERTY() TObjectPtr<AActor> Flare;
-    double Deadline=0, BurstAt=0, Rest=0, BonusUntil=0;
+    double Deadline=0, BurstAt=0, Rest=0, BonusUntil=0, BonusStart=-10., FinishedAt=0.;
     bool bBlown=false;
     FCourierScore Score;
     int32 LastBeep=4, Awards=0;
