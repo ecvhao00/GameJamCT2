@@ -83,10 +83,19 @@ static FLinearColor SRGB(uint8 R,uint8 G,uint8 B,uint8 A=255)
 void ACourierHUD::LoadExternalTips()
 {
     ExternalTips.Reset();
+    TipsFall.Reset();
+    TipsTumble.Reset();
+    TipsBurst.Reset();
+    TipsRetry.Reset();
     const FString Candidates[]={
         FPaths::Combine(FPaths::ProjectDir(),TEXT("Docs/SpringDrop_Tips.txt")),
         FPaths::Combine(FPaths::ProjectDir(),TEXT("Config/SpringDrop_Tips.txt")),
         FPaths::Combine(FPaths::ProjectDir(),TEXT("SpringDrop_Tips.txt"))
+    };
+    auto IsInSet=[](int32 Id,std::initializer_list<int32> List)
+    {
+        for(int32 V : List) if(V==Id) return true;
+        return false;
     };
     for(const FString& Path : Candidates)
     {
@@ -96,8 +105,22 @@ void ACourierHUD::LoadExternalTips()
         {
             if(Line.Len()>0 && Line[0]==0xFEFF) Line.RemoveAt(0);
             Line.TrimStartAndEndInline();
-            if(Line.IsEmpty() || Line.StartsWith(TEXT("#")) || Line.StartsWith(TEXT("//"))) continue;
+            if(Line.StartsWith(TEXT("---"))) break;
+            if(Line.IsEmpty() || Line.StartsWith(TEXT("#")) || Line.StartsWith(TEXT("//")) ||
+               Line.StartsWith(TEXT("[")) || Line.StartsWith(TEXT("-")) || Line.Contains(TEXT("팁 30종")))
+                continue;
+            int32 TipNum=0;
+            if(Line.Len()>=4 && FChar::IsDigit(Line[0]) && FChar::IsDigit(Line[1]) && Line[2]==TEXT('.'))
+            {
+                TipNum=FCString::Atoi(*Line.Left(2));
+                Line=Line.Mid(3).TrimStartAndEnd();
+            }
+            if(Line.IsEmpty()) continue;
             ExternalTips.AddUnique(Line);
+            if(IsInSet(TipNum,{3,9,20,22,23})) TipsFall.AddUnique(Line);
+            if(IsInSet(TipNum,{7,8,13,24,25})) TipsTumble.AddUnique(Line);
+            if(IsInSet(TipNum,{14,15,16,17,30})) TipsBurst.AddUnique(Line);
+            if(IsInSet(TipNum,{1,26,27,28,29})) TipsRetry.AddUnique(Line);
         }
         if(ExternalTips.Num()>0) break;
     }
@@ -106,11 +129,38 @@ void ACourierHUD::LoadExternalTips()
 void ACourierHUD::UpdateRandomTip(const ACourier* P,double RealNow)
 {
     if(!P) return;
+    const bool bStageChanged=(LastTipPoolStage!=P->Stage);
+    if(bStageChanged)
+    {
+        LastTipPoolStage=P->Stage;
+        TipBag.Reset();
+        LastTipIndex=INDEX_NONE;
+    }
+
+    // Context-aware situational tip trigger on fall / tumble / burst fail / 3+ rapid retries!
+    if(P->TipTriggerSerial!=LastTipTriggerSerial)
+    {
+        LastTipTriggerSerial=P->TipTriggerSerial;
+        const TArray<FString>* Bucket=nullptr;
+        if(P->ConsecutiveRetries>=3 && !TipsRetry.IsEmpty()) Bucket=&TipsRetry;
+        else if(P->LastFailKind==ACourier::EFailKind::Fall && !TipsFall.IsEmpty()) Bucket=&TipsFall;
+        else if(P->LastFailKind==ACourier::EFailKind::Tumble && !TipsTumble.IsEmpty()) Bucket=&TipsTumble;
+        else if(P->LastFailKind==ACourier::EFailKind::BurstFail && !TipsBurst.IsEmpty()) Bucket=&TipsBurst;
+        if(Bucket)
+        {
+            const int32 Pick=FMath::RandRange(0,Bucket->Num()-1);
+            CurrentTip=(*Bucket)[Pick];
+            TipChangedRealAt=RealNow;
+            LastResetSeenRealAt=P->LastResetRealAt;
+            return;
+        }
+    }
+
     TArray<FString> Pool;
     for(const FString& Ext : ExternalTips) Pool.AddUnique(Ext);
 
-    if(P->Stage>0 && P->Stage<=UE_ARRAY_COUNT(Stages::Layouts))
-        Pool.AddUnique(FString(Stages::Layouts[P->Stage-1].Hint));
+    if(P->Stage>0 && P->Stage<=Stages::Count())
+        Pool.AddUnique(FString(Stages::Get(P->Stage).Hint));
 
     static const TCHAR* BuiltinTips[]={
         TEXT("WASD 기울기 · Space 충전 후 발사!"),
@@ -125,14 +175,6 @@ void ACourierHUD::UpdateRandomTip(const ACourier* P,double RealNow)
     };
     for(const TCHAR* Tip : BuiltinTips) Pool.AddUnique(FString(Tip));
     if(Pool.IsEmpty()) return;
-
-    const bool bStageChanged=(LastTipPoolStage!=P->Stage);
-    if(bStageChanged)
-    {
-        LastTipPoolStage=P->Stage;
-        TipBag.Reset();
-        LastTipIndex=INDEX_NONE;
-    }
 
     const bool bNewRun=(P->LastResetRealAt>LastResetSeenRealAt+0.01);
     if(bNewRun) LastResetSeenRealAt=P->LastResetRealAt;
@@ -313,7 +355,7 @@ void ACourierHUD::DrawHUD()
         DrawRect(Fill, CX-BW*0.5f, CY-BH*0.5f, BW, BH);
     };
 
-    const Stages::FStage* Course=P->Stage ? &Stages::Layouts[P->Stage-1] : nullptr;
+    const Stages::FStage* Course=(P->Stage>0 && P->Stage<=Stages::Count()) ? &Stages::Get(P->Stage) : nullptr;
 
     // =========================================================================
     // FINISHED STATES: Delivery Failed.. (1s -> auto-wipe) OR Delivery Success!! + Choreographed Result
@@ -719,8 +761,8 @@ void ACourierHUD::DrawHUD()
                                 DrawPopBadge(NCX,NCY,NCW,NCH,Ink,Mint,5.5f,8.f,9.f);
                                 DrawRect(Gold, NCX-NCW*0.5f, NCY-NCH*0.5f, NCW, 9.f*U);
 
-                                const FString L1=(Course && P->Stage==10) ? TEXT("처음부터") : (Course ? TEXT("다음") : TEXT("캠페인"));
-                                const FString L2=(Course && P->Stage==10) ? TEXT("다시 배달") : (Course ? TEXT("스테이지") : TEXT("1번 시작"));
+                                const FString L1=(Course && P->Stage==Stages::Count()) ? TEXT("처음부터") : (Course ? TEXT("다음") : TEXT("캠페인"));
+                                const FString L2=(Course && P->Stage==Stages::Count()) ? TEXT("다시 배달") : (Course ? TEXT("스테이지") : TEXT("1번 시작"));
                                 DrawPopText(L1, NCX, NCY-31.f*U, true, 31.f, Mint,  4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
                                 DrawPopText(L2, NCX, NCY+3.f*U,  true, 33.f, Cream, 4.8f, Ink, 3.f, 4.f, 0.5f, 0.5f);
 
@@ -733,6 +775,20 @@ void ACourierHUD::DrawHUD()
                                 DrawPopText(KeyStr,NCX,KCY,true,20.f,Ink,0.f,FLinearColor::Transparent,0.f,0.f,0.5f,0.5f);
                             }
 
+                            if(P->CanSelect())
+                                DrawPopText(TEXT("ESC 코스 선택"), W-28.f*U, H-16.f*U, false, 16.f, Cream, 2.8f, Ink, 2.f, 2.f, 1.f, 1.f);
+                        }
+
+                        // Final stage grand clear lifetime summary badge
+                        if(Course && P->Stage==Stages::Count() && P->Records)
+                        {
+                            const float GX=LeftX+265.f*U, GY=H-262.f*U;
+                            FScopedCanvasXform GXf(Canvas,MakeRotateAround(GX,GY,-2.f));
+                            DrawPopBadge(GX,GY,510.f*U,70.f*U,Ink,Gold,4.f,6.f,7.f);
+                            DrawPopText(TEXT("GRAND CLEAR! 전 30코스 완주!"),GX,GY-16.f*U,true,22.f,Gold,2.5f,Ink,0.f,0.f,0.5f,0.5f);
+                            const FString StatStr=FString::Printf(TEXT("배달 %d회 · 공중제비 %d회 · 폭발 %d회 · R %d회"),
+                                P->Records->TotalDeliveries,P->Records->TotalFlips,P->Records->TotalBursts,P->Records->TotalRetries);
+                            DrawPopText(StatStr,GX,GY+16.f*U,false,16.f,Mint,2.0f,Ink,0.f,0.f,0.5f,0.5f);
                         }
                     }
 
@@ -740,6 +796,27 @@ void ACourierHUD::DrawHUD()
                     if(Course && Elapsed>=SlamHit)
                     {
                         DrawStars(LeftX+102.f*U,H-190.f*U,30.f*U,CourierTuning::StarsForScore(S.Total()),float(Elapsed-SlamHit));
+                        float StampX=LeftX+218.f*U;
+                        const float StampY=H-190.f*U;
+                        if(P->bNewRecord)
+                        {
+                            FScopedCanvasXform RXf(Canvas,MakeRotateAround(StampX+76.f*U,StampY,-6.f));
+                            DrawPopBadge(StampX+76.f*U,StampY,152.f*U,34.f*U,Scarlet,Gold,3.f,4.f,4.f);
+                            DrawPopText(TEXT("NEW RECORD!"),StampX+76.f*U,StampY,true,18.f,Gold,2.f,Ink,0.f,0.f,0.5f,0.5f);
+                            StampX+=166.f*U;
+                        }
+                        if(P->bNewBurstBadge)
+                        {
+                            FScopedCanvasXform BXf(Canvas,MakeRotateAround(StampX+78.f*U,StampY,-4.f));
+                            DrawPopBadge(StampX+78.f*U,StampY,156.f*U,34.f*U,Gold,Ink,3.f,4.f,4.f);
+                            DrawPopText(TEXT("폭발 배지 획득!"),StampX+78.f*U,StampY,true,17.f,Ink,0.f,FLinearColor::Transparent,0.f,0.f,0.5f,0.5f);
+                        }
+                        else if(P->bNewNormalBadge)
+                        {
+                            FScopedCanvasXform BXf(Canvas,MakeRotateAround(StampX+78.f*U,StampY,-4.f));
+                            DrawPopBadge(StampX+78.f*U,StampY,156.f*U,34.f*U,Mint,Ink,3.f,4.f,4.f);
+                            DrawPopText(TEXT("일반 배지 획득!"),StampX+78.f*U,StampY,true,17.f,Ink,0.f,FLinearColor::Transparent,0.f,0.f,0.5f,0.5f);
+                        }
                     }
                     if(Elapsed >= TotalStart)
                     {
@@ -873,10 +950,37 @@ void ACourierHUD::DrawHUD()
     else
     {
         // =========================================================================
-        // IN-GAME MINIMAL BORDERLESS HUD (시안 1, 시안 2, 시안 3 — Tab 지도도 동일 UI 통합!)
+        // IN-GAME MINIMAL BORDERLESS HUD + SLOW-MO CYAN/INDIGO VIGNETTE + FLIP COUNTER ONLY
         // =========================================================================
+        const float RealDt=FMath::Clamp(float(GetWorld()->GetTime().GetDeltaRealTimeSeconds()),0.001f,0.1f);
+        const float TargetVig=P->bSlow ? 1.f : 0.f;
+        SlowVignette=FMath::Lerp(SlowVignette,TargetVig,1.f-FMath::Exp(-14.f*RealDt));
+        if(SlowVignette>0.01f)
+        {
+            // Layered soft cyan/indigo screen-edge vignette (zero 3s danger pulse)
+            const float Bands[4]={14.f*U, 30.f*U, 54.f*U, 88.f*U};
+            const float Alphas[4]={0.26f, 0.16f, 0.09f, 0.04f};
+            for(int32 B=0; B<4; ++B)
+            {
+                const float T=Bands[B];
+                FLinearColor VigCol=(B==0) ? SRGB(0x00,0xF5,0xD4) : SRGB(0x16,0x2B,0x78);
+                VigCol.A=Alphas[B]*SlowVignette;
+                DrawRect(VigCol, 0.f,   0.f,   W,   T);
+                DrawRect(VigCol, 0.f,   H-T,   W,   T);
+                DrawRect(VigCol, 0.f,   T,     T,   H-T*2.f);
+                DrawRect(VigCol, W-T,   T,     T,   H-T*2.f);
+            }
+            // Crisp cyan corner brackets framing slow-mo focus
+            FLinearColor CyanEdge=SRGB(0x28,0xF6,0xFF);
+            CyanEdge.A=0.78f*SlowVignette;
+            const float M=14.f*U, Len=34.f*U, Thk=4.f*U;
+            DrawRect(CyanEdge, M, M, Len, Thk);         DrawRect(CyanEdge, M, M, Thk, Len);
+            DrawRect(CyanEdge, W-M-Len, M, Len, Thk);   DrawRect(CyanEdge, W-M-Thk, M, Thk, Len);
+            DrawRect(CyanEdge, M, H-M-Thk, Len, Thk);   DrawRect(CyanEdge, M, H-M-Len, Thk, Len);
+            DrawRect(CyanEdge, W-M-Len, H-M-Thk, Len, Thk); DrawRect(CyanEdge, W-M-Thk, H-M-Len, Thk, Len);
+        }
 
-        // 1. TOP-LEFT: Borderless tilted STAGE 01 + Subtitle
+        // 1. TOP-LEFT: Borderless tilted STAGE 01 + Subtitle + Flip Counter (only when Flips > 0)
         {
             const float SX=28.f*U, SY=18.f*U;
             FScopedCanvasXform Xf(Canvas,MakeRotateAround(SX+110.f*U,SY+40.f*U,-3.5f));
@@ -894,6 +998,25 @@ void ACourierHUD::DrawHUD()
                 DrawPopText(TEXT("코스"),SX+PreSz.X,SY,true,44.f,Gold,5.5f,Ink,5.f,6.f,0.f,0.f);
                 DrawPopText(P->bSide?TEXT("오른쪽 30°"):TEXT("정면 7 m"),SX+6.f*U,SY+50.f*U,false,23.f,Cream,3.8f,Ink,3.f,4.f,0.f,0.f);
             }
+        }
+
+        if(P->Flips!=LastShownFlips)
+        {
+            if(P->Flips>LastShownFlips) FlipHudPopReal=RealNow;
+            LastShownFlips=P->Flips;
+        }
+        if(P->Flips>0 && !P->bBlown)
+        {
+            const float PopAge=FMath::Clamp(float((RealNow-FlipHudPopReal)/0.24),0.f,1.f);
+            const float FScale=PopAge<0.45f
+                ? FMath::Lerp(1.38f,0.96f,PopAge/0.45f)
+                : FMath::Lerp(0.96f,1.00f,(PopAge-0.45f)/0.55f);
+            const float FX=36.f*U, FY=106.f*U;
+            FScopedCanvasXform FXf(Canvas,MakeScaleRotateAround(FX+90.f*U,FY+18.f*U,FScale,-4.5f));
+            const FString FlipMain=FString::Printf(TEXT("FLIP x%d"),P->Flips);
+            const FString FlipPts=FString::Printf(TEXT(" +%d"),P->Flips*CourierTuning::FlipPoints);
+            const FVector2D MainSz=DrawPopText(FlipMain,FX,FY,true,34.f,Mint,4.8f,Ink,4.f,5.f,0.f,0.f);
+            DrawPopText(FlipPts,FX+MainSz.X,FY+4.f*U,true,28.f,Gold,4.2f,Ink,3.f,4.f,0.f,0.f);
         }
 
         // 2. TOP-CENTER: Borderless giant 10.00 timer (+2.00 popup, 0.00 + Don't give up!)

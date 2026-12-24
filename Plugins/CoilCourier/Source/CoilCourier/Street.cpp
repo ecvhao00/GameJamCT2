@@ -1,5 +1,6 @@
 #include "Street.h"
 #include "Courier.h"
+#include "StageData.h"
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -57,20 +58,6 @@ void ApplyMat(UStaticMeshComponent* Mesh,const TCHAR* Name)
     if(auto* M=KitschMat(Name)) Mesh->SetMaterial(0,M);
 }
 
-void Helix(USceneComponent* Root)
-{
-    constexpr int N=36;
-    FVector Start(12,0,0);
-    for(int J=1;J<=N;++J)
-    {
-        const double A=J*2*UE_DOUBLE_PI*3/N;
-        const FVector End(12*FMath::Cos(A),12*FMath::Sin(A),38.*J/N);
-        const FVector D=End-Start;
-        Shape(Root,(Start+End)/2,{5,5,D.Size()+1.4},Gold,FRotationMatrix::MakeFromZ(D).Rotator(),TEXT("Cylinder"));
-        Start=End;
-    }
-}
-
 UBoxComponent* Solid(USceneComponent* Parent,FVector P,FVector Size)
 {
     auto* B=Node<UBoxComponent>(Parent->GetOwner(),Parent,P);
@@ -81,7 +68,7 @@ UBoxComponent* Solid(USceneComponent* Parent,FVector P,FVector Size)
 }
 }
 
-UStaticMeshComponent* CharMesh(USceneComponent* Parent,const TCHAR* AssetName,FVector Loc)
+static UStaticMeshComponent* CharMesh(USceneComponent* Parent,const TCHAR* AssetName,FVector Loc)
 {
     auto* Comp=NewObject<UStaticMeshComponent>(Parent->GetOwner());
     Comp->SetupAttachment(Parent);
@@ -103,8 +90,17 @@ void ACourier::MakeMachine()
 
     // 1. Chunky Square-ish Vending Cabinet + 18 Cans (5K Character Core, facing -X toward camera!)
     BodyMesh=CharMesh(Housing,TEXT("SM_Courier_Body"),FVector::ZeroVector);
+    if(BodyMesh)
+    {
+        for(int32 I=0; I<BodyMesh->GetNumMaterials(); ++I)
+        {
+            if(auto* Mat=BodyMesh->GetMaterial(I))
+                if(Mat->GetName().Contains(TEXT("VM_Red"))) { OriginalBodyMat=Mat; break; }
+        }
+        if(!OriginalBodyMat && BodyMesh->GetNumMaterials()>0) OriginalBodyMat=BodyMesh->GetMaterial(0);
+    }
 
-    // 2. Bishoujo Head + Bob Hair + Red Pizza Delivery Cap (raised +3.5 cm for Bomb Collar, tilted -11 deg toward camera so eyes shine under visor!)
+    // 2. Bishoujo Head + Bob Hair + Red Pizza Delivery Cap
     HeadMesh=CharMesh(Housing,TEXT("SM_Courier_Head"),FVector(-2.0,0.0,104.0));
     HeadMesh->SetRelativeRotation(FRotator(-11.0,0.0,0.0));
 
@@ -112,7 +108,7 @@ void ACourier::MakeMachine()
     ArmMeshes[0]=CharMesh(Housing,TEXT("SM_Courier_ArmL"),FVector(-2.0,-81.0,-11.0));
     ArmMeshes[1]=CharMesh(Housing,TEXT("SM_Courier_ArmR"),FVector(-2.0, 81.0,-11.0));
 
-    // 4. Ticking Bomb Collar wrapped snugly around the neck right between roof (+70) and chin (+74)!
+    // 4. Ticking Bomb Collar wrapped around the neck
     Bomb=Node(this,Housing,FVector(-2.0,0.0,73.5));
     Shape(Bomb,{0,0,0},{26,26,7.5},Ink,{},TEXT("Cylinder"),0.18f);
     Shape(Bomb,{0,0,0},{11,29,5.5},Gold,{},TEXT("Cube"),0.25f);
@@ -128,11 +124,43 @@ void ACourier::MakeMachine()
         LedR->SetMaterial(0,CollarLEDMat);
     }
 
-    // 5. Two Thick 6.5-Turn Bare-Steel Coil Spring Legs (pivot at bottom Z=0 -> scales smoothly on charge/jump!)
+    // 5. Two Thick Bare-Steel Coil Spring Legs
     for(int I=0;I<2;++I)
     {
         Legs[I]=Node(this,Body,FVector(0,Pad(I).Y,-StartHeight));
         Coils[I]=CharMesh(Legs[I],TEXT("SM_Courier_Spring"),FVector::ZeroVector);
+    }
+}
+
+void ACourier::ApplySkin()
+{
+    using namespace Street;
+    if(!BodyMesh) return;
+    int32 RedSlot=0;
+    for(int32 I=0; I<BodyMesh->GetNumMaterials(); ++I)
+    {
+        if(auto* Mat=BodyMesh->GetStaticMesh() ? BodyMesh->GetStaticMesh()->GetMaterial(I) : nullptr)
+            if(Mat->GetName().Contains(TEXT("VM_Red"))) { RedSlot=I; break; }
+    }
+    const int32 Skin=Records ? FMath::Clamp(Records->SelectedSkin,0,SkinCount-1) : 0;
+    if(Skin==0 || !IsSkinUnlocked(Skin))
+    {
+        if(OriginalBodyMat) BodyMesh->SetMaterial(RedSlot,OriginalBodyMat);
+        return;
+    }
+    if(!SkinBodyMat)
+    {
+        if(auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/CoilCourier/M_Paint.M_Paint")))
+            SkinBodyMat=UMaterialInstanceDynamic::Create(Paint,this);
+    }
+    if(SkinBodyMat)
+    {
+        // 1: Mint Soda, 2: Luxury Gold, 3: Neon Midnight
+        static const uint32 SkinHex[SkinCount]={Red, 0x1DF2B8, 0xFFBC1F, 0x7A2CFF};
+        static const float SkinGlow[SkinCount]={0.25f, 0.42f, 0.50f, 0.72f};
+        SkinBodyMat->SetVectorParameterValue(TEXT("Tint"),Color(SkinHex[Skin]));
+        SkinBodyMat->SetScalarParameterValue(TEXT("Glow"),SkinGlow[Skin]);
+        BodyMesh->SetMaterial(RedSlot,SkinBodyMat);
     }
 }
 
@@ -148,13 +176,19 @@ void ACourier::MakeCourse()
     Surfaces.Reset();
     ReboundSurfaces.Reset();
     CourseMaterials.Reset();
+    LaunchPads.Reset();
+    MovingPlatforms.Reset();
+    CrumblePads.Reset();
+    WindZones.Reset();
+    Breakables.Reset();
+    StandingSurface=nullptr;
     Wall=Floor=nullptr;
     RoadMesh=HouseWallMesh=nullptr;
     for(int I=0; I<2; ++I) SidewalkMeshes[I]=RoofMeshes[I]=nullptr;
     if(Stage) MakeStage(Root);
     else MakePractice(Root);
 
-    // Non-colliding Kitsch Vista Backdrop StaticMesh attached to Course (rotates with T!)
+    // Non-colliding Kitsch Vista Backdrop StaticMesh attached to Course
     VistaMesh=NewObject<UStaticMeshComponent>(Course);
     VistaMesh->SetupAttachment(Root);
     VistaMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -180,10 +214,8 @@ void ACourier::MakeCourse()
 void ACourier::MakePractice(USceneComponent* Root)
 {
     using namespace Street;
-    // Exact invisible gameplay floor collider (42m x 32m, untouched for Check.cmd physics)
     Floor=Solid(Root,{0,0,-25},{4200,3200,50});
     Surfaces.Add(Floor);
-    // Compact visual boulevard road (-10m..+13.5m) so lakeside/desert vistas open right past the house
     RoadMesh=Shape(Root,{175,0,-4},{2350,635,8},0x597193);
     for(int S:{-1,1})
     {
@@ -195,7 +227,6 @@ void ACourier::MakePractice(USceneComponent* Root)
     for(int I=0;I<3;++I)
         for(int S:{-1,1})
             Shape(Root,{I*110.+166,S*22.,1},{57,11,1},Cream,{0,-S*45.,0});
-    // One 200 x 300 cm porch, 700 cm from the start. Only the cabinet sweeps this volume.
     Goal=Node<UBoxComponent>(Course,Root,{700,0,119});
     Goal->SetBoxExtent({100,150,119});
     Goal->SetCollisionObjectType(ECC_WorldDynamic);
@@ -228,7 +259,6 @@ void ACourier::MakePractice(USceneComponent* Root)
     Shape(Root,{795,0,295},{40,180,59},Ink);
     for(int S:{-1,1})
         Shape(Root,{769,S*19.,296},{9,50,11},Mint,{0,0,-S*35.});
-    // A low wall leaves the center lane clear.
     Wall=Solid(Root,{493,238,57},{438,26,114});
     auto* Rebound=NewObject<UPhysicalMaterial>(this);
     Rebound->Restitution=0.82f;
@@ -239,7 +269,6 @@ void ACourier::MakePractice(USceneComponent* Root)
     Shape(Root,{493,238,57},{438,26,114},0xBF6249);
     Shape(Root,{493,238,109},{440,29,10},Cream);
     for(int I=0;I<4;++I) Shape(Root,{305.+125*I,238,57},{11,29,112},0x904338);
-    // Chimney & striped canopy
     Shape(Root,{1020,222,522},{72,69,182},0x99443D);
     Shape(Root,{1020,222,610},{87,85,19},Cream);
     for(int I=-5;I<=5;++I)
@@ -251,48 +280,13 @@ void ACourier::ApplyVista()
     using namespace Street;
     if(!Course || !VistaMesh || !SkyDome) return;
 
-    struct FThemeSpec
-    {
-        const TCHAR* MeshPath;
-        const TCHAR* RoadMat;
-        const TCHAR* HouseMat;
-        const TCHAR* RoofMat;
-        uint32 Horizon, Mid, Zenith, SunCol, FogCol, LightCol, SkyCol, LowerCol;
-        FVector SunDir; // Unit vector pointing FROM origin TOWARD the sun in Course space (+X fwd, +Y right, +Z up)
-        float SunGlow, SunIntensity, SkyIntensity, FogDensity, FogStart, FogMax;
-    };
+    const Stages::FWorldInfo& T=Stages::World(Vista);
 
-    static const FThemeSpec Themes[3]={
-        // 0: City Daytime (Bright azure sky, front-left daylight, diorama cardboard + foam + toy plastic)
-        {
-            TEXT("/CoilCourier/Vistas/Meshes/SM_Vista_City.SM_Vista_City"),
-            TEXT("MI_K_RoadCity"), TEXT("MI_K_HouseClayCity"), TEXT("MI_K_ToyRoof"),
-            0xDAF0FF, 0x5BB2F5, 0x1664C8, 0xFFFCEB, 0xB8E0FC, 0xFFF8EB, 0xB8DCFA, 0x526E85,
-            FVector(-0.48,-0.55,0.68), 0.55f, 3.4f, 0.90f, 0.0040f, 4500.f, 0.65f
-        },
-        // 1: Forest & Lake Morning (Golden low morning sun over alpine lake, shiny plastic pines vs granite/wood)
-        {
-            TEXT("/CoilCourier/Vistas/Meshes/SM_Vista_Forest.SM_Vista_Forest"),
-            TEXT("MI_K_RoadForest"), TEXT("MI_K_HouseClayFor"), TEXT("MI_K_ToyRoof"),
-            0xFFF0CF, 0x82CEF2, 0x327FD6, 0xFFE8A4, 0xD2ECF4, 0xFFEBBE, 0xC6E4F2, 0x3F6168,
-            FVector(0.83,0.48,0.28), 1.15f, 3.3f, 1.05f, 0.0065f, 3600.f, 0.68f
-        },
-        // 2: Desert Sunset (Fiery golden-amber sunset, cracked desert mud vs glazed ceramic cacti & clay mesas)
-        {
-            TEXT("/CoilCourier/Vistas/Meshes/SM_Vista_Desert.SM_Vista_Desert"),
-            TEXT("MI_K_RoadDesert"), TEXT("MI_K_HouseClayDes"), TEXT("MI_K_ToyRoofDes"),
-            0xFFCB70, 0xE86A44, 0x2B2F70, 0xFFE694, 0xEE9860, 0xFFB466, 0xD89A74, 0x623B2B,
-            FVector(0.915,-0.34,0.20), 1.45f, 3.6f, 1.05f, 0.0055f, 4000.f, 0.70f
-        },
-    };
-
-    const FThemeSpec& T=Themes[FMath::Clamp(Vista,0,2)];
-
-    if(auto* SM=LoadObject<UStaticMesh>(nullptr,T.MeshPath))
+    if(auto* SM=LoadObject<UStaticMesh>(nullptr,T.VistaMeshPath))
         VistaMesh->SetStaticMesh(SM);
 
-    // Keep painted terrain from the practice backdrop below the playable gaps.
-    VistaMesh->SetRelativeLocation(Stage ? FVector(0,0,Stage<=3?-185.:-605.) : FVector::ZeroVector);
+    const double OffsetZ=Stage ? Stages::Get(Stage).VistaZ : 0.;
+    VistaMesh->SetRelativeLocation(FVector(0,0,OffsetZ));
     ApplyMat(RoadMesh,T.RoadMat);
     ApplyMat(SidewalkMeshes[0],TEXT("MI_K_SidewalkCity"));
     ApplyMat(SidewalkMeshes[1],TEXT("MI_K_SidewalkCity"));
@@ -300,7 +294,6 @@ void ACourier::ApplyVista()
     ApplyMat(RoofMeshes[0],T.RoofMat);
     ApplyMat(RoofMeshes[1],T.RoofMat);
 
-    // Rotate SunDir into world space when right-30 course (T) is active
     const FRotator CourseYaw(0,bSide?30.:0.,0);
     const FVector WorldSunDir=CourseYaw.RotateVector(T.SunDir).GetSafeNormal();
 
@@ -316,7 +309,6 @@ void ACourier::ApplyVista()
         SkyDome->SetMaterial(0,SkyDyn);
     }
 
-    // Update level's DirectionalLight_0 dynamically
     for(TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
     {
         if(auto* Comp=Cast<UDirectionalLightComponent>(It->GetLightComponent()))
@@ -328,7 +320,6 @@ void ACourier::ApplyVista()
         }
     }
 
-    // Spawn/update SkyLight + ExponentialHeightFog actor dynamically
     if(!IsValid(Atmosphere))
     {
         Atmosphere=GetWorld()->SpawnActor<AActor>();
@@ -362,12 +353,91 @@ void ACourier::ApplyVista()
         Fog->SetFogMaxOpacity(T.FogMax);
     }
     if(!Finished())
-        PlayBgm(Vista==0 ? TEXT("BGM_City") : Vista==1 ? TEXT("BGM_Forest") : TEXT("BGM_Desert"),0.35f);
+        PlayBgm(FName(T.BgmName),0.35f);
+}
+
+void ACourier::AddCameraShake(float Amount)
+{
+    ShakeAmp=FMath::Max(ShakeAmp,Amount);
+}
+
+void ACourier::SpawnPuff(FVector Pos,FVector Vel,double StartSize,double EndSize,uint32 ColorHex,double Life,float Glow)
+{
+    static const bool bNullRhi=FParse::Param(FCommandLine::Get(),TEXT("nullrhi"));
+    if(bNullRhi || VfxPuffs.Num()>=48) return;
+    using namespace Street;
+    auto* A=GetWorld()->SpawnActor<AActor>();
+    auto* Root=Node(A,nullptr,Pos);
+    Shape(Root,FVector::ZeroVector,FVector(100.),ColorHex,FRotator::ZeroRotator,TEXT("Sphere"),Glow);
+    A->SetActorScale3D(FVector(StartSize/100.));
+    FVfxPuff P;
+    P.Actor=A;
+    P.Vel=Vel;
+    P.BornAt=GetWorld()->GetTimeSeconds();
+    P.Life=Life;
+    P.StartScale=StartSize/100.;
+    P.EndScale=EndSize/100.;
+    VfxPuffs.Add(P);
+}
+
+void ACourier::SpawnGlassShards(FVector Center,FVector Size,FVector ImpactVel)
+{
+    static const bool bNullRhi=FParse::Param(FCommandLine::Get(),TEXT("nullrhi"));
+    if(bNullRhi) return;
+    using namespace Street;
+    const FVector Dir=ImpactVel.GetSafeNormal();
+    const double BaseSpd=FMath::Max(320.,ImpactVel.Size()*0.75);
+    for(int32 I=0; I<8; ++I)
+    {
+        auto* Part=GetWorld()->SpawnActor<AActor>();
+        const double OY=((I%4)-1.5)*(Size.Y*0.22);
+        const double OZ=((I/4)-0.5)*(Size.Z*0.32);
+        auto* Base=Node<UBoxComponent>(Part,nullptr,Center+FVector(0,OY,OZ));
+        Base->SetBoxExtent({10,22,26});
+        Base->SetCollisionProfileName(TEXT("PhysicsActor"));
+        Base->SetCollisionResponseToChannel(ECC_PhysicsBody,ECR_Ignore);
+        Base->SetCollisionResponseToChannel(ECC_Visibility,ECR_Ignore);
+        Base->SetCollisionResponseToChannel(ECC_WorldDynamic,ECR_Ignore);
+        Base->SetGenerateOverlapEvents(false);
+        Shape(Base,FVector::ZeroVector,{18,44,52},I%3==0 ? Gold : Glass,
+            FRotator((I*37)%90,(I*53)%90,0),TEXT("Cube"),1.1f);
+        Base->SetSimulatePhysics(true);
+        const FVector Spread(Dir.X*BaseSpd+120., Dir.Y*BaseSpd+OY*2.2, Dir.Z*BaseSpd+210.+OZ*1.2);
+        Base->SetPhysicsLinearVelocity(Spread);
+        Base->SetPhysicsAngularVelocityInDegrees({380.*((I%2)?1:-1), 460., 310.});
+        Debris.Add(Part);
+    }
+}
+
+void ACourier::UpdateVfx(double Now,float Dt)
+{
+    for(int32 I=VfxPuffs.Num()-1; I>=0; --I)
+    {
+        auto& P=VfxPuffs[I];
+        const double Age=Now-P.BornAt;
+        if(!IsValid(P.Actor) || Age>=P.Life)
+        {
+            if(IsValid(P.Actor)) P.Actor->Destroy();
+            VfxPuffs.RemoveAtSwap(I);
+            continue;
+        }
+        const double Alpha=FMath::Clamp(Age/P.Life,0.,1.);
+        P.Actor->AddActorWorldOffset(P.Vel*Dt);
+        const double S=FMath::Lerp(P.StartScale,P.EndScale,Alpha);
+        P.Actor->SetActorScale3D(FVector(FMath::Max(0.01,S)));
+    }
+}
+
+void ACourier::ClearVfx()
+{
+    for(auto& P:VfxPuffs) if(IsValid(P.Actor)) P.Actor->Destroy();
+    VfxPuffs.Reset();
 }
 
 void ACourier::Scatter()
 {
     using namespace Street;
+    AddCameraShake(22.f);
     const FVector BaseVel=Body->GetPhysicsLinearVelocity();
     const FVector Fwd=GetActorForwardVector();
     const FVector Right=GetActorRightVector();
@@ -382,7 +452,6 @@ void ACourier::Scatter()
         Prim->SetGenerateOverlapEvents(false);
     };
 
-    // 0, 1: Two Detached Thick Steel Coil Springs flying outward-downward!
     for(int I=0;I<2;++I)
     {
         auto* Part=GetWorld()->SpawnActor<AActor>();
@@ -399,7 +468,6 @@ void ACourier::Scatter()
         Debris.Add(Part);
     }
 
-    // 2: Detached Bishoujo Head + Red Pizza Delivery Cap blasting SKYWARD & tumbling!
     if(HeadMesh)
     {
         auto* Part=GetWorld()->SpawnActor<AActor>();
@@ -414,7 +482,6 @@ void ACourier::Scatter()
         Debris.Add(Part);
     }
 
-    // 3, 4: Detached Left & Right Clay-Gray Muscular Arms blasting violently OUTWARD!
     for(int I=0;I<2;++I)
     {
         if(!ArmMeshes[I]) continue;
@@ -431,7 +498,6 @@ void ACourier::Scatter()
         Debris.Add(Part);
     }
 
-    // Explosion fireball & comic star rays bursting right from the Bomb Collar!
     Flare=GetWorld()->SpawnActor<AActor>();
     const FVector BurstPos=Bomb?Bomb->GetComponentLocation():GetActorLocation();
     auto* Boom=Node(Flare,nullptr,BurstPos);

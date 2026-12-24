@@ -16,7 +16,6 @@ namespace Stages
 using namespace Street;
 
 // Blender and the FBX importer disagree on +Y. Mirror only the artwork.
-// Keep interactive geometry in the coordinates from the layout.
 static UStaticMeshComponent* Model(USceneComponent* Parent,const TCHAR* Name,FVector P,
     FVector Scale=FVector::OneVector,FRotator Rotation=FRotator::ZeroRotator)
 {
@@ -24,8 +23,6 @@ static UStaticMeshComponent* Model(USceneComponent* Parent,const TCHAR* Name,FVe
     auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
     if(!ensureMsgf(Mesh,TEXT("Missing stage mesh %s"),*Path)) return nullptr;
 #if WITH_EDITOR
-    // A course can be swapped mid-frame. Build render data before registering
-    // the first component, including on a cold editor asset cache.
     if(Mesh->IsCompiling()) FStaticMeshCompilingManager::Get().FinishCompilation({&Mesh,1});
 #endif
     auto* M=NewObject<UStaticMeshComponent>(Parent->GetOwner());
@@ -50,62 +47,19 @@ static UBoxComponent* Trigger(USceneComponent* Root,FVector Center,FVector Size)
     return Box;
 }
 
-// The side pillars and lintel are distinct colliders. The imported frame only spans
-// part of the long wall in 03 and 09, so extend its outer ends without covering the slot.
-static void Gate(USceneComponent* Root,int32 Number)
+static void BuildBackdrop(USceneComponent* Root,EBackdrop Kind,const FBox& Bounds)
 {
-    if(Number==3)
+    const double MidX=Bounds.GetCenter().X;
+    const double SpanX=FMath::Max(6200.,Bounds.GetSize().X+3600.);
+    if(Kind==EBackdrop::ForestLake)
     {
-        Model(Root,TEXT("City_MailSlotWall"),{680,0,0});
-        Shape(Root,{680,438,310},{70,164,620},0xC65538);
-        Shape(Root,{680,440,626},{82,164,16},Cream);
-    }
-    if(Number==9)
-    {
-        Model(Root,TEXT("Desert_CanyonArch"),{420,0,0});
-        Model(Root,TEXT("Desert_NeedleGate"),{1380,0,-30});
-        for(int Side:{-1,1})
-        {
-            const double Outer=Side<0 ? 524. : 244.;
-            const FVector P(1380,Side*(Outer+165.)*.5,315);
-            Shape(Root,P,{70,Outer-165.,630},0xC65A34);
-            Shape(Root,P+FVector(0,0,303),{78,Outer-165.,24},0x873727);
-        }
-        Shape(Root,{1380,0,620},{70,330,20},0x873727);
-    }
-    if(Number==10) Model(Root,TEXT("Desert_NeedleGate"),{2120,40,140});
-}
-
-static void Streetscape(USceneComponent* Root,int32 Number)
-{
-    if(Number==1)
-    {
-        for(int I=-3;I<=3;++I)
-            Shape(Root,{360,46.*I,.6},{216,28,1},Cream);
-        Model(Root,TEXT("City_StreetProp_TreeLamp"),{145,-396,0},{.78,.78,.78});
-        Model(Root,TEXT("City_StreetProp_TreeLamp"),{544,370,0},{.76,.76,.76});
-    }
-    if(Number==2)
-    {
-        Model(Root,TEXT("City_StreetProp_TreeLamp"),{145,520,220},{.65,.65,.65});
-        for(int I=0;I<4;++I)
-            Shape(Root,{620,140.+100*I,.9},{116,16,1},Cream);
-    }
-    if(Number==3)
-    {
-        for(int I=0;I<4;++I)
-            Shape(Root,{400.+160*I,-410,.8},{72,12,1},Gold);
-        Model(Root,TEXT("City_StreetProp_TreeLamp"),{1080,358,0});
-    }
-    if(Number>=5 && Number<=7)
-    {
-        auto* Lake=Shape(Root,{1000,0,-234},{6200,5500,28},0x43BADA);
+        auto* Lake=Shape(Root,{MidX,0,-234},{SpanX,5500,28},0x43BADA);
         ApplyMat(Lake,TEXT("MI_K_AlpineLake"));
         for(int Side:{-1,1})
         {
-            for(int I=0;I<4;++I)
+            for(int I=0;I<5;++I)
             {
-                const FVector P(320.+667*I,Side*(1280.+275*(I%2)),-245.);
+                const FVector P(280.+680*I,Side*(1280.+275*(I%2)),-245.);
                 const double S=.78+.17*((I+Side+2)%3);
                 Model(Root,TEXT("Forest_SteppingStone"),P,{2.8,2.5,1});
                 Model(Root,TEXT("Forest_ToyPine"),P+FVector(0,0,132),FVector(S));
@@ -113,82 +67,71 @@ static void Streetscape(USceneComponent* Root,int32 Number)
             }
         }
     }
-    if(Number>=8)
+    else if(Kind==EBackdrop::DesertCanyon)
     {
-        ApplyMat(Shape(Root,{1200,0,-530},{6700,5700,30},0xBC6044),TEXT("MI_K_CrackedDesert"));
-        for(int I=0; I<4; ++I)
+        ApplyMat(Shape(Root,{MidX,0,-530},{SpanX+600.,5700,30},0xBC6044),TEXT("MI_K_CrackedDesert"));
+        for(int I=0; I<5; ++I)
             for(int S:{-1,1})
             {
-                const FVector P(250.+I*840,S*1630.+(I%2)*290-180,-535.);
+                const FVector P(220.+I*820,S*1630.+(I%2)*290-180,-535.);
                 const double H=2.25+(I%3)*1.4;
                 Model(Root,TEXT("Desert_MesaPlatform"),P,{1.25,1.2,H});
                 Model(Root,TEXT("Desert_CeramicCactus"),P+FVector(0,0,H*140.),FVector(1.4));
             }
     }
-}
-
-static void Platform(USceneComponent* Root,int32 Number,const FPart& Part)
-{
-    const FVector Size=Part.Size;
-    const FVector P=Part.Center+FVector(0,0,Size.Z*.5);
-    if(Number<=3 || (Number==4 && P.Z==0))
+    else if(Kind==EBackdrop::NeonCity)
     {
-        // Offset the overlapping halves of the L-shaped street to avoid coplanar faces.
-        const FVector Z(0,0,Number==2 && P.Y>0 ? -.45 : 0.);
-        ApplyMat(Shape(Root,Part.Center+Z,Size,0x627390),TEXT("MI_K_RoadCity"));
-        for(int Side:{-1,1})
-        {
-            const double Y=Side*(Size.Y*.5-27);
-            if(Number==2 && P.Y>0) continue;
-            Shape(Root,P+FVector(0,Y,.2),{Size.X,40,1},0xD7DCD9);
-            for(int I=0;I<Size.X/135.-1;++I)
-                Shape(Root,P+FVector(85.+I*135.-Size.X*.5,Y*.79,.6),{66,8,1},Gold);
-        }
+        Shape(Root,{MidX,0,-540},{SpanX+800.,6200,30},0x0C112B,FRotator::ZeroRotator,TEXT("Cube"),0.12f);
+        // Distant midnight neon skyscrapers framing both sides of the aerial course
+        for(int I=0; I<6; ++I)
+            for(int S:{-1,1})
+            {
+                const double BX=200.+I*780.;
+                const double BY=S*(1450.+(I%2)*310.);
+                const double BH=900.+(I%3)*340.;
+                Shape(Root,{BX,BY,-540.+BH*0.5},{340,340,BH},0x131A3C,FRotator::ZeroRotator,TEXT("Cube"),0.18f);
+                const uint32 NeonCol=(I+S)%2 ? NeonPink : NeonCyan;
+                Shape(Root,{BX,BY-S*174.,-540.+BH-60.},{352,14,22},NeonCol,FRotator::ZeroRotator,TEXT("Cube"),2.4f);
+                Shape(Root,{BX,BY-S*174.,-540.+BH*0.55},{220,10,16},Gold,FRotator::ZeroRotator,TEXT("Cube"),1.8f);
+            }
     }
-    else if(Number==4)
+    else if(Kind==EBackdrop::SkyClouds)
     {
-        Model(Root,TEXT("City_RooftopPad"),P-FVector(0,0,200),{Size.X/360,Size.Y/400,1});
-        if(P.Z>200)
-        {
-            const double H=P.Z-200;
-            Shape(Root,{P.X,P.Y,H/2},{Size.X,Size.Y,H},0xD8916E);
-            for(double Z=50; Z<H; Z+=96)
-                for(int Col=-1; Col<=1; ++Col)
-                    Shape(Root,{P.X-Size.X*.5,P.Y+Col*92,Z},{5,54,52},0x325882);
-        }
-    }
-    else if(Number<=7)
-    {
-        if(Number==7 && P.Z==280)
-            Model(Root,TEXT("Forest_CliffBluff"),P-FVector(0,0,280));
-        else if(Size.X<=190 || (Number==7 && P.Z==100))
-            Model(Root,TEXT("Forest_SteppingStone"),P-FVector(0,0,140),{Size.X/190,Size.Y/190,1});
-        else
-            Model(Root,TEXT("Forest_WoodPier"),P-FVector(0,0,90),{Size.X/320,Size.Y/300,1});
-    }
-    else
-    {
-        const double H=FMath::Max(140.,P.Z);
-        Model(Root,TEXT("Desert_MesaPlatform"),P-FVector(0,0,H),{Size.X/420,Size.Y/400,H/140});
+        // Soft sunlit low-poly cloud floor far below the sky factory islands
+        for(int I=0; I<7; ++I)
+            for(int S:{-1,1})
+            {
+                const double CX=180.+I*740.;
+                const double CY=S*(1150.+(I%2)*380.);
+                const double CZ=-320.+(I%3)*90.;
+                Shape(Root,{CX,CY,CZ},{520,420,120},Cream,FRotator(0,I*27.,0),TEXT("Sphere"),0.22f);
+            }
     }
 }
 
-// Recess visual supports inside the platform silhouette.
-static void Supports(USceneComponent* Root,int32 Number,const FPart& Part)
+static void Supports(USceneComponent* Root,EBackdrop Backdrop,const FPart& Part,double DoorX)
 {
+    if(!Part.bSupport) return;
     const FVector D=Part.Size;
     const FVector Top=Part.Center+FVector(0,0,D.Z*.5);
-    if(Number<=3 || (Part.Type!=Ground && Part.Type!=Ice && Part.Type!=Ramp)) return;
-    if(Number==4)
+    if(Backdrop==EBackdrop::CityOpen)
     {
         const FVector P(Top.X,Top.Y,-319);
         Shape(Root,P,{D.X-16,D.Y-16,634},0xB57258);
         for(int I=0; I<5; ++I)
             Shape(Root,P+FVector(0,0,98.*I-167),{D.X-6,D.Y-6,12},0x7F5047);
     }
-    else if(Number<=7)
+    else if(Backdrop==EBackdrop::NeonCity)
     {
-        if(D.X<=190 || (Number==7 && (Top.Z==100 || Top.Z==280)))
+        const double H=Top.Z+540.;
+        const FVector P(Top.X,Top.Y,Top.Z-H*0.5-18.);
+        Shape(Root,P,{D.X-20,D.Y-20,H},0x172046,FRotator::ZeroRotator,TEXT("Cube"),0.18f);
+        for(int I=0; I<4; ++I)
+            Shape(Root,{Top.X,Top.Y,Top.Z-90.-I*120.},{D.X-8,D.Y-8,10},I%2?NeonCyan:NeonPink,FRotator::ZeroRotator,TEXT("Cube"),1.6f);
+    }
+    else if(Backdrop==EBackdrop::ForestLake)
+    {
+        if(Part.Visual==EVisual::ForestStone || Part.Visual==EVisual::ForestBluff)
             Model(Root,TEXT("Forest_SteppingStone"),{Top.X,Top.Y,-245},{D.X/225.,D.Y/225.,1.72});
         else
             for(int X:{-1,1})
@@ -198,10 +141,13 @@ static void Supports(USceneComponent* Root,int32 Number,const FPart& Part)
                     Shape(Root,{Top.X+D.X*.37*X,Top.Y+D.Y*.36*Y,Top.Z-40.-H/2},{28,28,H},0x784733);
                 }
     }
-    else
+    else if(Backdrop==EBackdrop::DesertCanyon)
+    {
         Model(Root,TEXT("Desert_MesaPlatform"),{Top.X,Top.Y,-547},{D.X/506.,D.Y/480.,3.25});
-    // Short landing marks on the playable islands, never on the scenery.
-    if(Part.Type!=Ground || Top.X<270 || Top.X>=Layouts[Number-1].Door.X) return;
+    }
+
+    // Subtle landing alignment markers on intermediate playable islands
+    if(Part.Type!=Ground || Top.X<270 || Top.X>=DoorX) return;
     for(int I:{-1,1})
     {
         const FVector P=Top+FVector(0,I*(D.Y*.5-32.),3.);
@@ -210,58 +156,120 @@ static void Supports(USceneComponent* Root,int32 Number,const FPart& Part)
     }
 }
 
-static void Dress(USceneComponent* Root,int32 Number,const FPart& Part)
+static UStaticMeshComponent* DressPart(USceneComponent* Parent,const FPart& Part,bool bLocalPivot=false)
 {
     const FVector D=Part.Size;
-    const FVector P=Part.Center;
-    const FVector Bottom=P-FVector(0,0,D.Z/2);
-    switch(Part.Type)
+    const FVector P=bLocalPivot ? FVector::ZeroVector : Part.Center;
+    const FVector Bottom=P-FVector(0,0,D.Z*0.5);
+    const FVector Top=P+FVector(0,0,D.Z*0.5);
+    switch(Part.Visual)
     {
-    case Ground: Platform(Root,Number,Part); break;
-    case Ice:
-        Model(Root,Number==6?TEXT("Forest_IcePier"):TEXT("Desert_SaltFlatDeck"),Bottom,{D.X/520,1,1});
-        break;
-    case Grip: // Integrated in both low-friction deck meshes.
-    case Frame: break;
-    case Ramp:
-        // The logs already have a 15-degree slope baked into the vertices.
-        Model(Root,TEXT("Forest_LogRamp"),P-FVector(0,0,32));
-        break;
-    case Hazard:
-        if(Number==1) Model(Root,TEXT("City_CrosswalkBarrier"),Bottom);
-        else Model(Root,TEXT("Desert_CeramicCactus"),Bottom,{1.35,.78,.92});
-        break;
-    case Rebound:
-        if(Number==6)
+    case EVisual::None: return nullptr;
+    case EVisual::CityRoad:
+    case EVisual::CityRoadOffset:
+    {
+        const bool bOff=(Part.Visual==EVisual::CityRoadOffset);
+        const FVector Z(0,0,bOff ? -.45 : 0.);
+        auto* M=Shape(Parent,P+Z,D,0x627390);
+        ApplyMat(M,TEXT("MI_K_RoadCity"));
+        if(!bOff)
         {
-            Shape(Root,P+FVector(0,0,23),{D.X,20,45},0xF26545);
-            Shape(Root,P+FVector(0,0,42),{D.X,24,8},Cream);
+            for(int Side:{-1,1})
+            {
+                const double Y=Side*(D.Y*.5-27);
+                Shape(Parent,Top+FVector(0,Y,.2),{D.X,40,1},0xD7DCD9);
+                for(int I=0;I<D.X/135.-1;++I)
+                    Shape(Parent,Top+FVector(85.+I*135.-D.X*.5,Y*.79,.6),{66,8,1},Gold);
+            }
         }
-        else if(Number>=8)
-            Model(Root,TEXT("Desert_PinballBumper"),Bottom,{D.X/420,D.Y/36,D.Z/240},Part.Rotation);
-        else
-            Model(Root,TEXT("City_ReboundWall"),Bottom,{D.X/440,D.Y/26,D.Z/120},Part.Rotation);
-        break;
-    case SolidWall:
-        if(Number==9) break; // Canyon arch
-        if(Number==7)
-            Model(Root,TEXT("Forest_SteppingStone"),Bottom,{D.X/190,D.Y/190,D.Z/140});
-        else
+        return M;
+    }
+    case EVisual::CityRooftop:
+    {
+        auto* M=Model(Parent,TEXT("City_RooftopPad"),Top-FVector(0,0,200),{D.X/360.,D.Y/400.,1.});
+        if(Top.Z>200)
         {
-            ApplyMat(Shape(Root,P,D,0xCD8262),TEXT("MI_K_HouseClayCity"));
-            Shape(Root,P+FVector(0,0,D.Z/2-5),{D.X+5,D.Y+5,10},Cream);
-            if(Number==2 && P.X<300)
-                for(int I=-1;I<=1;++I)
-                    Shape(Root,P+FVector(I*112.,-182,10),{78,8,100},0x2572AF);
+            const double H=Top.Z-200;
+            Shape(Parent,{Top.X,Top.Y,H/2},{D.X,D.Y,H},0xD8916E);
+            for(double Z=50; Z<H; Z+=96)
+                for(int Col=-1; Col<=1; ++Col)
+                    Shape(Parent,{Top.X-D.X*.5,Top.Y+Col*92,Z},{5,54,52},0x325882);
         }
-        break;
+        return M;
+    }
+    case EVisual::CityBarrier: return Model(Parent,TEXT("City_CrosswalkBarrier"),Bottom);
+    case EVisual::CityRebound: return Model(Parent,TEXT("City_ReboundWall"),Bottom,{D.X/440.,D.Y/26.,D.Z/120.},Part.Rotation);
+    case EVisual::CityWall:
+    case EVisual::CityCornerBlock:
+    {
+        auto* M=Shape(Parent,P,D,0xCD8262);
+        ApplyMat(M,TEXT("MI_K_HouseClayCity"));
+        Shape(Parent,P+FVector(0,0,D.Z/2-5),{D.X+5,D.Y+5,10},Cream);
+        if(Part.Visual==EVisual::CityCornerBlock)
+            for(int I=-1;I<=1;++I)
+                Shape(Parent,P+FVector(I*112.,-182,10),{78,8,100},0x2572AF);
+        return M;
+    }
+    case EVisual::ForestStone: return Model(Parent,TEXT("Forest_SteppingStone"),Top-FVector(0,0,140),{D.X/190.,D.Y/190.,1.});
+    case EVisual::ForestPier:  return Model(Parent,TEXT("Forest_WoodPier"),Top-FVector(0,0,90),{D.X/320.,D.Y/300.,1.});
+    case EVisual::ForestIce:   return Model(Parent,TEXT("Forest_IcePier"),Bottom,{D.X/520.,D.Y/340.,D.Z/50.});
+    case EVisual::ForestRamp:  return Model(Parent,TEXT("Forest_LogRamp"),P-FVector(0,0,32));
+    case EVisual::ForestBluff: return Model(Parent,TEXT("Forest_CliffBluff"),Top-FVector(0,0,280));
+    case EVisual::ForestRebound:
+    {
+        auto* M=Shape(Parent,P+FVector(0,0,23),{D.X,20,45},0xF26545);
+        Shape(Parent,P+FVector(0,0,42),{D.X,24,8},Cream);
+        return M;
+    }
+    case EVisual::ForestWall:  return Model(Parent,TEXT("Forest_SteppingStone"),Bottom,{D.X/190.,D.Y/190.,D.Z/140.});
+    case EVisual::DesertMesa:
+    {
+        const double H=FMath::Max(140.,Top.Z);
+        return Model(Parent,TEXT("Desert_MesaPlatform"),Top-FVector(0,0,H),{D.X/420.,D.Y/400.,H/140.});
+    }
+    case EVisual::DesertSalt:   return Model(Parent,TEXT("Desert_SaltFlatDeck"),Bottom,{D.X/520.,D.Y/340.,D.Z/140.});
+    case EVisual::DesertBumper: return Model(Parent,TEXT("Desert_PinballBumper"),Bottom,{D.X/420.,D.Y/36.,D.Z/240.},Part.Rotation);
+    case EVisual::DesertCactus: return Model(Parent,TEXT("Desert_CeramicCactus"),Bottom,{1.35,.78,.92});
+    case EVisual::NeonRoad:
+    case EVisual::NeonRooftop:
+    {
+        auto* M=Shape(Parent,P,D,0x192347,FRotator::ZeroRotator,TEXT("Cube"),0.22f);
+        Shape(Parent,Top-FVector(0,0,3),{D.X+4,D.Y+4,6},0x283668,FRotator::ZeroRotator,TEXT("Cube"),0.35f);
+        for(int S:{-1,1})
+            Shape(Parent,Top+FVector(0,S*(D.Y*0.5-10),2),{D.X-16,12,4},S<0?NeonCyan:NeonPink,FRotator::ZeroRotator,TEXT("Cube"),2.2f);
+        return M;
+    }
+    case EVisual::NeonBumper:
+    {
+        auto* M=Model(Parent,TEXT("Desert_PinballBumper"),Bottom,{D.X/420.,D.Y/36.,D.Z/240.},Part.Rotation);
+        Shape(Parent,Top+FVector(0,0,6),{D.X,D.Y+10,12},NeonPink,Part.Rotation,TEXT("Cube"),2.4f);
+        return M;
+    }
+    case EVisual::NeonWall:
+        return Shape(Parent,P,D,0x1A2248,Part.Rotation,TEXT("Cube"),0.35f);
+    case EVisual::SkyIsland:
+    case EVisual::SkyDeck:
+        return Model(Parent,TEXT("Sky_CloudIsland"),Top-FVector(0,0,140),{D.X/420.,D.Y/400.,1.});
+    case EVisual::SkyBumper:
+        return Model(Parent,TEXT("City_ReboundWall"),Bottom,{D.X/440.,D.Y/26.,D.Z/120.},Part.Rotation);
+    case EVisual::GimmickLaunchPad:
+        return Model(Parent,TEXT("Gimmick_LaunchPad"),Bottom,{D.X/200.,D.Y/200.,D.Z/44.},Part.Rotation);
+    case EVisual::GimmickMoving:
+        return Model(Parent,TEXT("Gimmick_MovingDeck"),Bottom,{D.X/320.,D.Y/280.,D.Z/50.},Part.Rotation);
+    case EVisual::GimmickCrumble:
+        return Model(Parent,TEXT("Gimmick_CrumblePad"),Bottom,{D.X/260.,D.Y/260.,D.Z/50.},Part.Rotation);
+    case EVisual::GimmickWind:
+        return Model(Parent,TEXT("Gimmick_WindFan"),Bottom,{FMath::Min(1.2,D.X/220.),FMath::Min(1.2,D.Y/220.),1.},Part.Rotation);
+    case EVisual::GimmickBreakGlass:
+        return Model(Parent,TEXT("Gimmick_BreakGlass"),Bottom,{D.X/40.,D.Y/260.,D.Z/300.},Part.Rotation);
+    default:
+        return Shape(Parent,P,D,0x627390,Part.Rotation);
     }
 }
-}
+} // namespace Stages
 
 void ACourier::AddTimePickup(USceneComponent* Root,FVector Center,double Yaw)
 {
-    // Only the children move. Keep the existing cabinet sweep and trigger at the level marker.
     auto* Trigger=Stages::Trigger(Root,Center,{70,94,112});
     Rings.Add(Trigger);
     auto& Art=TimeVisuals.AddDefaulted_GetRef();
@@ -307,7 +315,6 @@ void ACourier::AnimateTimePickups(double Now)
         if(Collected[I])
         {
             if(Art.PopStart<0.) continue;
-            // Expand the film at the point of contact, then retire it after the fade.
             const double Age=FMath::Clamp((Now-Art.PopStart)/.2,0.,1.);
             if(Art.Bubble) Art.Bubble->SetRelativeScale3D(FVector(1,-1,1)*(1.+.45*Age*(2.-Age)));
             if(Art.Film) Art.Film->SetScalarParameterValue(TEXT("Visibility"),float(1.-Age*Age));
@@ -326,28 +333,42 @@ void ACourier::AnimateTimePickups(double Now)
     }
 }
 
+FBox ACourier::StageBounds() const
+{
+    FBox B(EForceInit::ForceInit);
+    B+=FVector::ZeroVector;
+    if(Goal) B+=Goal->GetComponentLocation();
+    if(Stage>0 && Stage<=Stages::Count())
+    {
+        const Stages::FStage& Data=Stages::Get(Stage);
+        B+=Data.Door;
+        for(const auto& Part : Data.Parts)
+        {
+            B+=Part.Center-Part.Size*0.5;
+            B+=Part.Center+Part.Size*0.5;
+        }
+    }
+    return B;
+}
+
 void ACourier::MakeStage(USceneComponent* Root)
 {
     using namespace Stages;
-    const FStage& Data=Layouts[Stage-1];
-    Vista=Data.Theme;
+    const FStage& Data=Get(Stage);
+    const FWorldInfo& WInfo=World(Data.World);
+    Vista=Data.World;
     Goal=Trigger(Root,Data.Door,Data.GoalSize);
     Street::Solid(Root,Data.House,Data.HouseSize);
-    // Place the painted mat over the real scoring volume, including the 90-degree corner.
-    const TCHAR* Houses[]={TEXT("Goal_CityHouse"),TEXT("Goal_ForestBoathouse"),TEXT("Goal_DesertDiner")};
-    const FVector MatOffsets[]={{265,0,0},{225,0,-17},{220,0,-20}};
+
     const FRotator Facing(0,Data.Yaw,0);
     const FVector Foot=Data.Door-FVector(0,0,Data.GoalSize.Z*.5);
-    Model(Root,Houses[Vista],Foot+Facing.RotateVector(MatOffsets[Vista]),FVector::OneVector,Facing);
+    Model(Root,WInfo.GoalMesh,Foot+Facing.RotateVector(WInfo.GoalMatOffset),FVector::OneVector,Facing);
 
-    for(const FVector& Center:Data.Rings)
+    for(const FRing& R : Data.Rings)
+        AddTimePickup(Root,R.Pos,R.Yaw);
+
+    for(const FPart& Part : Data.Parts)
     {
-        AddTimePickup(Root,Center,(Stage==8 && Center.Y==-280) ? -90. : 0.);
-    }
-    for(const FPart& Part:Data.Parts)
-    {
-        auto* Box=Street::Solid(Root,Part.Center,Part.Size);
-        Box->SetRelativeRotation(Part.Rotation);
         auto* Mat=NewObject<UPhysicalMaterial>(Course);
         CourseMaterials.Add(Mat);
         Mat->Friction=Part.Friction;
@@ -356,14 +377,298 @@ void ACourier::MakeStage(USceneComponent* Root)
         Mat->FrictionCombineMode=Part.Type==Grip?EFrictionCombineMode::Max:EFrictionCombineMode::Min;
         Mat->RestitutionCombineMode=Part.Type==Rebound?EFrictionCombineMode::Max:
             Part.Type==Frame?EFrictionCombineMode::Average:EFrictionCombineMode::Min;
+
+        if(Part.Type==WindZone)
+        {
+            auto* Vol=Trigger(Root,Part.Center,Part.Size);
+            FWindZoneState W;
+            W.Volume=Vol;
+            W.BaseBottom=Part.Center-FVector(0,0,Part.Size.Z*0.5);
+            W.Size=Part.Size;
+            W.Accel=Part.Vec;
+            DressPart(Root,Part,false);
+            // Lightweight rising air-stream ribbons so players read updraft zones instantly
+            for(int32 I=0; I<6; ++I)
+            {
+                const double Ang=(2.*UE_DOUBLE_PI*I)/6.;
+                const double RX=FMath::Cos(Ang)*Part.Size.X*0.32;
+                const double RY=FMath::Sin(Ang)*Part.Size.Y*0.32;
+                auto* Bar=Street::Shape(Root,W.BaseBottom+FVector(RX,RY,80.+I*80.),{8,8,72},
+                    I%2 ? Street::Mint : Street::Glass,FRotator::ZeroRotator,TEXT("Cube"),2.0f);
+                W.Streaks.Add(Bar);
+            }
+            WindZones.Add(MoveTemp(W));
+            continue;
+        }
+
+        if(Part.Type==Moving)
+        {
+            auto* Pivot=Street::Node(Course,Root,Part.Center);
+            auto* Box=Street::Solid(Pivot,FVector::ZeroVector,Part.Size);
+            Box->SetRelativeRotation(Part.Rotation);
+            Box->SetPhysMaterialOverride(Mat);
+            Surfaces.Add(Box);
+            DressPart(Pivot,Part,true);
+            FMovingPlatformState M;
+            M.Pivot=Pivot;
+            M.Box=Box;
+            M.BaseCenter=Part.Center;
+            M.Amp=Part.Vec;
+            M.Rate=Part.Rate;
+            M.Phase=Part.Phase;
+            MovingPlatforms.Add(MoveTemp(M));
+            continue;
+        }
+
+        if(Part.Type==Crumble)
+        {
+            auto* Pivot=Street::Node(Course,Root,Part.Center);
+            auto* Box=Street::Solid(Pivot,FVector::ZeroVector,Part.Size);
+            Box->SetRelativeRotation(Part.Rotation);
+            Box->SetPhysMaterialOverride(Mat);
+            Surfaces.Add(Box);
+            DressPart(Pivot,Part,true);
+            FCrumblePadState C;
+            C.Pivot=Pivot;
+            C.Box=Box;
+            C.BaseCenter=Part.Center;
+            C.Delay=Part.Vec.X>0.05 ? Part.Vec.X : 0.72;
+            C.DropDepth=Part.Vec.Y>10. ? Part.Vec.Y : 480.;
+            CrumblePads.Add(MoveTemp(C));
+            continue;
+        }
+
+        auto* Box=Street::Solid(Root,Part.Center,Part.Size);
+        Box->SetRelativeRotation(Part.Rotation);
         Box->SetPhysMaterialOverride(Mat);
+        auto* Mesh=DressPart(Root,Part,false);
+
+        if(Part.Type==LaunchPad)
+        {
+            FLaunchPadState LP;
+            LP.Box=Box;
+            LP.Impulse=Part.Vec;
+            LaunchPads.Add(MoveTemp(LP));
+            Supports(Root,WInfo.Backdrop,Part,Data.Door.X);
+            continue;
+        }
+
+        if(Part.Type==Breakable)
+        {
+            FBreakableWallState BW;
+            BW.Box=Box;
+            BW.Mesh=Mesh;
+            BW.Size=Part.Size;
+            BW.MinSpeed=Part.Vec.X>50. ? Part.Vec.X : 580.;
+            Breakables.Add(MoveTemp(BW));
+            continue;
+        }
+
         if(Part.Type==Ground || Part.Type==Grip || Part.Type==Ice || Part.Type==Ramp)
             Surfaces.Add(Box);
         if(Part.Type==Rebound)
             ReboundSurfaces.Add(Box);
-        Dress(Root,Stage,Part);
-        Supports(Root,Stage,Part);
+        Supports(Root,WInfo.Backdrop,Part,Data.Door.X);
     }
-    Gate(Root,Stage);
-    Streetscape(Root,Stage);
+
+    for(const FProp& Pr : Data.Props)
+    {
+        if(Pr.Mesh) Model(Root,Pr.Mesh,Pr.Pos,Pr.Scale,Pr.Rot);
+        else Street::Shape(Root,Pr.Pos,Pr.Scale,Pr.Color,Pr.Rot,TEXT("Cube"),Pr.Glow);
+    }
+
+    BuildBackdrop(Root,WInfo.Backdrop,StageBounds());
+}
+
+void ACourier::ResetGimmicks()
+{
+    for(auto& LP : LaunchPads) LP.LastTriggeredAt=-10.;
+    for(auto& M : MovingPlatforms)
+    {
+        if(IsValid(M.Pivot))
+        {
+            const FVector InitPos=M.BaseCenter+M.Amp*FMath::Sin(double(M.Phase));
+            M.Pivot->SetRelativeLocation(InitPos,false,nullptr,ETeleportType::TeleportPhysics);
+        }
+    }
+    for(auto& C : CrumblePads)
+    {
+        C.TriggeredAt=-1.;
+        C.bFallen=false;
+        if(IsValid(C.Pivot))
+        {
+            C.Pivot->SetRelativeLocation(C.BaseCenter,false,nullptr,ETeleportType::TeleportPhysics);
+            C.Pivot->SetVisibility(true,true);
+        }
+        if(IsValid(C.Box)) C.Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    }
+    for(auto& B : Breakables)
+    {
+        B.bBroken=false;
+        if(IsValid(B.Box)) B.Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+        if(IsValid(B.Mesh)) B.Mesh->SetVisibility(true,true);
+    }
+}
+
+void ACourier::UpdateGimmicks(float Dt,double Now)
+{
+    // 1. Animate wind streaks even before start so players read airflow on ready screen
+    for(auto& W : WindZones)
+    {
+        for(int32 I=0; I<W.Streaks.Num(); ++I)
+        {
+            if(!IsValid(W.Streaks[I])) continue;
+            const double Ang=(2.*UE_DOUBLE_PI*I)/FMath::Max(1,W.Streaks.Num());
+            const double RX=FMath::Cos(Ang)*W.Size.X*0.32;
+            const double RY=FMath::Sin(Ang)*W.Size.Y*0.32;
+            const double Cycle=FMath::Fmod(Now*1.35+I*0.17,1.0);
+            const double Z=40.+Cycle*(W.Size.Z-80.);
+            W.Streaks[I]->SetRelativeLocation(W.BaseBottom+FVector(RX,RY,Z));
+        }
+    }
+
+    if(!bStarted || Finished()) return;
+    const double RunT=Now-StartedAt;
+
+    // 2. Deterministic sinusoidal moving platforms (+ carry standing courier)
+    for(auto& M : MovingPlatforms)
+    {
+        if(!IsValid(M.Pivot)) continue;
+        const FVector OldWorld=M.Pivot->GetComponentLocation();
+        const FVector NewRel=M.BaseCenter+M.Amp*FMath::Sin(RunT*double(M.Rate)+double(M.Phase));
+        M.Pivot->SetRelativeLocation(NewRel,false,nullptr,ETeleportType::TeleportPhysics);
+        const FVector Delta=M.Pivot->GetComponentLocation()-OldWorld;
+        if(Touch && StandingSurface==M.Box && Body->IsSimulatingPhysics() && !Delta.IsNearlyZero())
+        {
+            Body->AddWorldOffset(Delta,false,nullptr,ETeleportType::TeleportPhysics);
+            Previous+=Delta;
+        }
+    }
+
+    // 3. Crumbling pads: shake for Delay seconds after first touch, then collapse
+    for(auto& C : CrumblePads)
+    {
+        if(!IsValid(C.Pivot) || !IsValid(C.Box)) continue;
+        if(!C.bFallen && C.TriggeredAt<0. && Touch && StandingSurface==C.Box)
+        {
+            C.TriggeredAt=Now;
+            Sound(TEXT("CrumbleWarn"),0.66f,1.f);
+        }
+        if(C.TriggeredAt>=0. && !C.bFallen)
+        {
+            const double Age=Now-C.TriggeredAt;
+            if(Age>=C.Delay)
+            {
+                C.bFallen=true;
+                C.Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Sound(TEXT("CrumbleDrop"),0.64f,1.f);
+                SpawnPuff(C.Pivot->GetComponentLocation(),FVector(0,0,40),95,210,Street::Cream,0.34,0.45f);
+            }
+            else
+            {
+                const double Jitter=6.5*(0.4+0.6*(Age/C.Delay));
+                const FVector Shake(FMath::Sin(Age*75.)*Jitter,FMath::Cos(Age*92.)*Jitter,0.);
+                C.Pivot->SetRelativeLocation(C.BaseCenter+Shake,false,nullptr,ETeleportType::TeleportPhysics);
+            }
+        }
+        else if(C.bFallen)
+        {
+            const double FallAge=Now-(C.TriggeredAt+C.Delay);
+            const double Drop=FMath::Min(C.DropDepth,0.5*900.*FallAge*FallAge);
+            C.Pivot->SetRelativeLocation(C.BaseCenter-FVector(0,0,Drop),false,nullptr,ETeleportType::TeleportPhysics);
+            if(Drop>=C.DropDepth) C.Pivot->SetVisibility(false,true);
+        }
+    }
+
+    // 4. LaunchPads: auto-catapult both normal courier & exploded cabinet
+    if(Body->IsSimulatingPhysics())
+    {
+        const FVector Here=CabinetCenter();
+        for(auto& LP : LaunchPads)
+        {
+            if(!IsValid(LP.Box) || Now-LP.LastTriggeredAt<0.28) continue;
+            bool bHit=false;
+            if(!bBlown)
+            {
+                for(int I=0; I<2; ++I)
+                {
+                    FHitResult Hit;
+                    const FVector P=PadWorld(I);
+                    if(GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,8),P-FVector(0,0,Radius+10.),
+                        ECC_Visibility,FCollisionQueryParams(NAME_None,false,this)) && Hit.GetComponent()==LP.Box)
+                    { bHit=true; break; }
+                }
+            }
+            if(!bHit)
+            {
+                FVector Closest=FVector::ZeroVector;
+                const float Dist=LP.Box->GetClosestPointOnCollision(Here,Closest);
+                if(Dist>=0.f && Dist<86.f && Here.Z>LP.Box->GetComponentLocation().Z)
+                    bHit=true;
+            }
+            if(bHit)
+            {
+                LP.LastTriggeredAt=Now;
+                // Deterministic crisp catapult velocity
+                Body->SetPhysicsLinearVelocity(LP.Impulse);
+                bTakingOff=true;
+                bCharging=false;
+                Charge=0.;
+                if(!bBlown)
+                {
+                    bTrackingJump=true;
+                    LastFlightRotation=GetActorQuat();
+                    FlipDegrees=0.;
+                }
+                ReleasedAt=Now;
+                Stroke=1.0;
+                AddCameraShake(11.f);
+                SpawnPuff(LP.Box->GetComponentLocation()+FVector(0,0,26),FVector(0,0,90),85,220,Street::Mint,0.32,1.2f);
+                Sound(TEXT("PadBounce"),0.78f,1.f);
+            }
+        }
+    }
+
+    // 5. WindZones: smooth continuous updraft/crosswind acceleration (works in normal & burst flight!)
+    if(Body->IsSimulatingPhysics())
+    {
+        const FVector Here=CabinetCenter();
+        for(const auto& W : WindZones)
+        {
+            if(!IsValid(W.Volume)) continue;
+            const FVector Local=W.Volume->GetComponentTransform().InverseTransformPosition(Here);
+            const FVector Ext=W.Volume->GetUnscaledBoxExtent()+FVector(36,61,70);
+            if(FMath::Abs(Local.X)<=Ext.X && FMath::Abs(Local.Y)<=Ext.Y && FMath::Abs(Local.Z)<=Ext.Z)
+                Body->AddImpulse(W.Accel*Dt,NAME_None,true);
+        }
+    }
+
+    // 6. Breakable tempered glass walls: shatter on high speed (>=MinSpeed) or exploded cabinet
+    if(Body->IsSimulatingPhysics())
+    {
+        const FVector Here=CabinetCenter();
+        const FVector CurVel=Body->GetPhysicsLinearVelocity();
+        const double BestSpd=FMath::Max(CurVel.Size(),LastBodyVel.Size());
+        const FVector CarryVel=(CurVel.Size()>=LastBodyVel.Size() ? CurVel : LastBodyVel);
+        const FVector Ahead=Here+CarryVel*FMath::Max(double(Dt)*1.8,0.045);
+        for(auto& B : Breakables)
+        {
+            if(B.bBroken || !IsValid(B.Box)) continue;
+            FVector Closest=FVector::ZeroVector;
+            const float DistNow=B.Box->GetClosestPointOnCollision(Here,Closest);
+            const float DistAhead=B.Box->GetClosestPointOnCollision(Ahead,Closest);
+            const float MinDist=(DistNow>=0.f && DistAhead>=0.f) ? FMath::Min(DistNow,DistAhead)
+                              : (DistNow>=0.f ? DistNow : DistAhead);
+            if(MinDist>=0.f && MinDist<115.f && (bBlown || BestSpd>=B.MinSpeed))
+            {
+                B.bBroken=true;
+                B.Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                if(IsValid(B.Mesh)) B.Mesh->SetVisibility(false,true);
+                if(CarryVel.Size()>100.) Body->SetPhysicsLinearVelocity(CarryVel*0.95);
+                AddCameraShake(13.f);
+                SpawnGlassShards(B.Box->GetComponentLocation(),B.Size,CarryVel);
+                Sound(TEXT("GlassBreak"),0.82f,FMath::RandRange(0.95f,1.06f));
+            }
+        }
+    }
 }

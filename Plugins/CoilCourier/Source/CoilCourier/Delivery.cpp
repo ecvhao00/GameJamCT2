@@ -5,7 +5,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 
-// Display rounding is intentionally kept out of the arbitration below.
 double ACourier::Remaining() const
 {
     if(!bClockEnabled) return FrozenTime;
@@ -35,7 +34,9 @@ void ACourier::Detonate(double Now)
     bCharging=false;
     Charge=0;
     Touch=0;
+    StandingSurface=nullptr;
     bTakingOff=false;
+    if(Records && !bPreviewAll) ++Records->TotalBursts;
     FVector Direction=GetActorUpVector();
     const FVector Velocity=Body->GetPhysicsLinearVelocity();
     const FVector Spin=Body->GetPhysicsAngularVelocityInRadians();
@@ -65,7 +66,6 @@ void ACourier::Finish(int32 Points,const TCHAR* Reason)
     SetSlowMotion(false);
     if(Points)
     {
-        // Snapshot the clock and the cabinet's speed before stopping the run.
         Score.SecondsLeft=Remaining();
         Score.Elapsed=GetWorld()->GetTimeSeconds()-StartedAt;
         Score.ArrivalSpeed=Body->GetPhysicsLinearVelocity().Size();
@@ -78,12 +78,16 @@ void ACourier::Finish(int32 Points,const TCHAR* Reason)
             Score.Duration=CourierTuning::DurationBonus(Score.Elapsed);
         }
         ++Awards;
+        ConsecutiveRetries=0;
+        LastFailKind=EFailKind::None;
         RecordScore();
         Sound(TEXT("UI_Success"),0.72f,1.f);
         Sound(TEXT("Chime"),0.52f,1.f);
     }
     else
     {
+        LastFailKind=bBlown ? EFailKind::BurstFail : EFailKind::Fall;
+        ++TipTriggerSerial;
         Sound(TEXT("Fail_Stinger"),0.72f,1.f);
     }
     Failure=Reason;
@@ -107,11 +111,9 @@ void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Relea
     const FCollisionShape Cabinet=FCollisionShape::MakeBox(Body->GetUnscaledBoxExtent());
     FCollisionQueryParams Query(SCENE_QUERY_STAT(CourierBody),false,this);
     Query.bFindInitialOverlaps=true;
-    // Do not use the welded assembly bounds. Feet and flying parts cannot collect or score.
     TArray<FHitResult> Hits;
     GetWorld()->SweepMultiByObjectType(Hits,Previous,Here,GetActorQuat(),
         FCollisionObjectQueryParams(ECC_WorldDynamic),Cabinet,Query);
-    // Process contacts in travel order. A pickup on the deadline still saves the run.
     Hits.StableSort([](const FHitResult& A,const FHitResult& B){ return A.Time<B.Time; });
     for(const auto& Hit: Hits)
     {
@@ -145,7 +147,6 @@ void ACourier::Resolve(double Now,float Dt,uint16 Down,uint16 Press,uint16 Relea
         Move(Dt,Now,Down,Press,Release);
         return;
     }
-    // A near-zero upward sweep gap alone never counts as a stop in free flight.
     const bool Slow=Body->GetPhysicsLinearVelocity().Size()<10 &&
         Body->GetPhysicsAngularVelocityInDegrees().Size()<10;
     FHitResult Ground;

@@ -24,7 +24,17 @@ class UCourierRecords : public USaveGame
     GENERATED_BODY()
 public:
     UPROPERTY(SaveGame) TArray<int32> BestScores;
+    UPROPERTY(SaveGame) TArray<bool> NormalCleared;
+    UPROPERTY(SaveGame) TArray<bool> BurstCleared;
     UPROPERTY(SaveGame) bool bSawDeparture=false;
+    UPROPERTY(SaveGame) int32 SelectedSkin=0;
+    UPROPERTY(SaveGame) float BgmVolume=1.f;
+    UPROPERTY(SaveGame) float SfxVolume=1.f;
+    UPROPERTY(SaveGame) int32 TotalDeliveries=0;
+    UPROPERTY(SaveGame) int32 TotalFlips=0;
+    UPROPERTY(SaveGame) int32 TotalBursts=0;
+    UPROPERTY(SaveGame) int32 TotalRetries=0;
+    UPROPERTY(SaveGame) double TotalPlaySeconds=0.;
 };
 
 UCLASS()
@@ -54,13 +64,21 @@ private:
     void DrawMenu(const class ACourier* P);
     bool bAssetsLoaded=false;
     TArray<FString> ExternalTips;
+    TArray<FString> TipsFall;
+    TArray<FString> TipsTumble;
+    TArray<FString> TipsBurst;
+    TArray<FString> TipsRetry;
     TArray<int32> TipBag;
     FString CurrentTip;
     int32 LastTipPoolStage=INDEX_NONE;
     int32 LastTipIndex=INDEX_NONE;
+    int32 LastTipTriggerSerial=0;
     double TipChangedRealAt=-100.;
     double LastResetSeenRealAt=-100.;
     double LastAudioFinishStamp=-1.;
+    float SlowVignette=0.f;
+    int32 LastShownFlips=0;
+    double FlipHudPopReal=-10.;
     bool bSfxSlide=false, bSfxBounce=false, bSfxLoom=false, bSfxSlam=false, bSfxIllust=false, bSfxBtn1=false, bSfxBtn2=false, bSfxResultBgm=false;
     int32 LastTypedChars=0, LastDoneRows=0;
     void EnsureAssets();
@@ -85,6 +103,74 @@ struct FTimePickupVisual
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Film;
     double Facing=0.;
     double PopStart=-1.;
+};
+
+USTRUCT()
+struct FLaunchPadState
+{
+    GENERATED_BODY()
+    UPROPERTY() TObjectPtr<UBoxComponent> Box;
+    FVector Impulse=FVector::ZeroVector;
+    double LastTriggeredAt=-10.;
+};
+
+USTRUCT()
+struct FMovingPlatformState
+{
+    GENERATED_BODY()
+    UPROPERTY() TObjectPtr<USceneComponent> Pivot;
+    UPROPERTY() TObjectPtr<UBoxComponent> Box;
+    FVector BaseCenter=FVector::ZeroVector;
+    FVector Amp=FVector::ZeroVector;
+    float Rate=0.f;
+    float Phase=0.f;
+};
+
+USTRUCT()
+struct FCrumblePadState
+{
+    GENERATED_BODY()
+    UPROPERTY() TObjectPtr<USceneComponent> Pivot;
+    UPROPERTY() TObjectPtr<UBoxComponent> Box;
+    FVector BaseCenter=FVector::ZeroVector;
+    double Delay=0.72;
+    double DropDepth=480.;
+    double TriggeredAt=-1.;
+    bool bFallen=false;
+};
+
+USTRUCT()
+struct FWindZoneState
+{
+    GENERATED_BODY()
+    UPROPERTY() TObjectPtr<UBoxComponent> Volume;
+    FVector BaseBottom=FVector::ZeroVector;
+    FVector Size=FVector::ZeroVector;
+    FVector Accel=FVector::ZeroVector;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Streaks;
+};
+
+USTRUCT()
+struct FBreakableWallState
+{
+    GENERATED_BODY()
+    UPROPERTY() TObjectPtr<UBoxComponent> Box;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Mesh;
+    FVector Size=FVector::ZeroVector;
+    double MinSpeed=580.;
+    bool bBroken=false;
+};
+
+USTRUCT()
+struct FVfxPuff
+{
+    GENERATED_BODY()
+    UPROPERTY() TObjectPtr<AActor> Actor;
+    FVector Vel=FVector::ZeroVector;
+    double BornAt=0.;
+    double Life=0.35;
+    double StartScale=1.;
+    double EndScale=0.1;
 };
 
 struct FCourierScore
@@ -122,6 +208,8 @@ private:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> HeadMesh;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmMeshes[2];
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CollarLEDMat;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkinBodyMat;
+    UPROPERTY() TObjectPtr<UMaterialInterface> OriginalBodyMat;
     UPROPERTY() TObjectPtr<UInputMappingContext> Controls;
     UPROPERTY() TMap<FName,TObjectPtr<USoundBase>> Sounds;
     UPROPERTY() TObjectPtr<UAudioComponent> BgmComp;
@@ -149,12 +237,22 @@ private:
     UPROPERTY() TObjectPtr<USceneComponent> Coils[2];
     UPROPERTY() TObjectPtr<USceneComponent> Bomb;
 
+    // Dynamic stage gimmicks
+    UPROPERTY() TObjectPtr<UPrimitiveComponent> StandingSurface;
+    UPROPERTY() TArray<FLaunchPadState> LaunchPads;
+    UPROPERTY() TArray<FMovingPlatformState> MovingPlatforms;
+    UPROPERTY() TArray<FCrumblePadState> CrumblePads;
+    UPROPERTY() TArray<FWindZoneState> WindZones;
+    UPROPERTY() TArray<FBreakableWallState> Breakables;
+    UPROPERTY() TArray<FVfxPuff> VfxPuffs;
+
     static constexpr double Radius=18.0;
     static constexpr double StartHeight=128.0;
     static constexpr double FootSpread=31.0;
     static constexpr double RestSpringLen=58.0;
     static constexpr double MaxDrop=26.0;
     static constexpr double MaxReach=40.0;
+    static constexpr int32 SkinCount=4;
     static FVector Pad(int I) { return FVector(0,I==0?-FootSpread:FootSpread,Radius-StartHeight); }
     FVector PadWorld(int I) const { return GetActorTransform().TransformPosition(Pad(I)); }
     uint16 Held=0, Blocked=0, Last=0;
@@ -172,7 +270,8 @@ private:
     EScreen Screen=EScreen::Title;
     EScreen WipeTarget=EScreen::Title;
     bool bScreenChange=false;
-    int32 TitleChoice=0, SelectedStage=1, HelpTab=0;
+    int32 TitleChoice=0, SelectedStage=1, SelectedWorld=0, HelpTab=0;
+    bool bSettingsOpen=false;
     FVector2D LastPointer=FVector2D(-1,-1);
     UPROPERTY() TObjectPtr<UCourierRecords> Records;
     FString RecordSlot;
@@ -182,9 +281,17 @@ private:
     void UpdateDeparture();
     void DepartureCamera(FMinimalViewInfo& View) const;
     void SaveRecords();
+    void EnsureRecordArrays();
     int32 LastOpenStage() const;
     bool CanEnter(int32 Number) const;
     bool CanSelect() const { return Records && Records->bSawDeparture; }
+    int32 TotalStars() const;
+    int32 TotalBurstBadges() const;
+    int32 WorldStars(int32 WorldIdx) const;
+    bool IsSkinUnlocked(int32 SkinIdx) const;
+    void ApplySkin();
+    float BgmVolScale() const { return Records ? FMath::Clamp(Records->BgmVolume,0.f,1.f) : 1.f; }
+    float SfxVolScale() const { return Records ? FMath::Clamp(Records->SfxVolume,0.f,1.f) : 1.f; }
     void InitMenus();
     void UpdateMenuInputMode();
     void StartScreenChange(EScreen Target);
@@ -200,6 +307,9 @@ private:
     void LoadStage(int32 Number);
     void MakePractice(USceneComponent* Root);
     void MakeStage(USceneComponent* Root);
+    void UpdateGimmicks(float Dt,double Now);
+    void ResetGimmicks();
+    FBox StageBounds() const;
     int32 LaunchCount=0;
     FVector Previous=FVector::ZeroVector;
     FVector CabinetCenter() const { return Housing->GetComponentLocation(); }
@@ -243,6 +353,19 @@ private:
     void CancelResetWipe();
     void UpdateResetWipe(double RealNow);
     bool bBlown=false;
+    bool bNewRecord=false, bNewNormalBadge=false, bNewBurstBadge=false;
+    enum class EFailKind : uint8 { None, Fall, Tumble, BurstFail };
+    EFailKind LastFailKind=EFailKind::None;
+    int32 ConsecutiveRetries=0;
+    int32 TipTriggerSerial=0;
+    float ShakeAmp=0.f;
+    double ShakeClock=0.;
+    double LastTrailAt=-10.;
+    void AddCameraShake(float Amount);
+    void SpawnPuff(FVector Pos,FVector Vel,double StartSize,double EndSize,uint32 ColorHex,double Life,float Glow=0.8f);
+    void SpawnGlassShards(FVector Center,FVector Size,FVector ImpactVel);
+    void UpdateVfx(double Now,float Dt);
+    void ClearVfx();
     FCourierScore Score;
     int32 LastBeep=4, Awards=0;
     FString Failure;

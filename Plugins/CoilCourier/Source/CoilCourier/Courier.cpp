@@ -1,5 +1,7 @@
 #include "Courier.h"
 #include "CourierTuning.h"
+#include "StageData.h"
+#include "Street.h"
 #include "Camera/CameraTypes.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -30,7 +32,6 @@ ACourier::ACourier()
     SpawnCollisionHandlingMethod=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     Body=CreateDefaultSubobject<UBoxComponent>(TEXT("Cabinet"));
     SetRootComponent(Body);
-    // Exact new chunky vending cabinet dimensions (72 x 122 x 140 cm, bottom flush on 58 cm springs)
     Body->InitBoxExtent(FVector(36,61,70));
     Body->SetCollisionProfileName(TEXT("PhysicsActor"));
     Body->SetUseCCD(true);
@@ -46,7 +47,6 @@ ACourier::ACourier()
         Feet[I]->SetCollisionProfileName(TEXT("PhysicsActor"));
         Feet[I]->SetGenerateOverlapEvents(false);
     }
-    // New character Head+Cap & Left/Right Muscular Arm collision primitives (X=0 symmetric for perfect CoM balance!)
     HeadCol=CreateDefaultSubobject<USphereComponent>(TEXT("HeadCol"));
     HeadCol->SetupAttachment(Body);
     HeadCol->InitSphereRadius(33.0f);
@@ -100,6 +100,7 @@ void ACourier::SetupPlayerInputComponent(UInputComponent* Input)
 void ACourier::EndPlay(const EEndPlayReason::Type Reason)
 {
     SetSlowMotion(false);
+    ClearVfx();
     if(BgmComp) { BgmComp->Stop(); BgmComp=nullptr; }
     if(ChargeComp) { ChargeComp->Stop(); ChargeComp=nullptr; }
     if(auto* PC=Cast<APlayerController>(GetController()))
@@ -122,9 +123,10 @@ void ACourier::BeginPlay()
     for(const TCHAR* Key:{
         TEXT("Latch"),TEXT("Launch"),TEXT("Full"),TEXT("Beep"),
         TEXT("Burst"),TEXT("Bonus"),TEXT("Chime"),
-        TEXT("BGM_City"),TEXT("BGM_Forest"),TEXT("BGM_Desert"),TEXT("BGM_Result"),
+        TEXT("BGM_City"),TEXT("BGM_Forest"),TEXT("BGM_Desert"),TEXT("BGM_Neon"),TEXT("BGM_Sky"),TEXT("BGM_Result"),
         TEXT("SpringCharge"),TEXT("Flip"),TEXT("BubblePop"),TEXT("SlowIn"),TEXT("SlowOut"),
         TEXT("ReboundHit"),TEXT("BodyThud"),
+        TEXT("PadBounce"),TEXT("GlassBreak"),TEXT("CrumbleWarn"),TEXT("CrumbleDrop"),
         TEXT("UI_Success"),TEXT("UI_ToneSlide"),TEXT("UI_ToneBounce"),TEXT("UI_TypeTick"),
         TEXT("UI_RowDone"),TEXT("UI_TotalLoom"),TEXT("UI_TotalSlam"),TEXT("UI_IllustSwoosh"),
         TEXT("UI_ButtonPop"),TEXT("UI_WipeIn"),TEXT("UI_WipeOut"),TEXT("Fail_Stinger")})
@@ -139,7 +141,6 @@ void ACourier::BeginPlay()
     Rubber->bOverrideRestitutionCombineMode=true;
     Rubber->RestitutionCombineMode=EFrictionCombineMode::Min;
     for(auto* Foot:{Feet[0].Get(),Feet[1].Get()}) Foot->SetPhysMaterialOverride(Rubber);
-    // Keep heavy vending torso CoM balanced while head & muscular arms collide accurately
     HeadCol->SetMassScale(NAME_None,0.08f);
     for(auto* ArmCol:{ArmCols[0].Get(),ArmCols[1].Get()}) ArmCol->SetMassScale(NAME_None,0.08f);
     Body->BodyInstance.SetOverrideIterationCounts(true);
@@ -147,13 +148,12 @@ void ACourier::BeginPlay()
     Body->BodyInstance.SetVelocitySolverIterationCount(8);
     MakeMachine();
 #if !UE_BUILD_SHIPPING
-    // Preserve the original two training layouts and their fixed-delta regression suite.
     for(const TCHAR* Mode:{TEXT("CoilCheck"),TEXT("CoilPhoto"),TEXT("CoilVistaPhoto"),TEXT("CoilCharPhoto")})
         if(FParse::Param(FCommandLine::Get(),Mode)) Stage=0;
 #endif
     MakeCourse();
-    ResetRun();
     InitMenus();
+    ResetRun();
 }
 
 bool ACourier::UseAudio() const
@@ -165,7 +165,9 @@ bool ACourier::UseAudio() const
 void ACourier::Sound(FName Name,float Volume,float Pitch)
 {
     if(!UseAudio()) return;
-    if(auto* S=Sounds.FindRef(Name).Get()) UGameplayStatics::PlaySound2D(this,S,Volume,Pitch);
+    const float Scaled=Volume*SfxVolScale();
+    if(Scaled<=0.001f) return;
+    if(auto* S=Sounds.FindRef(Name).Get()) UGameplayStatics::PlaySound2D(this,S,Scaled,Pitch);
 }
 
 void ACourier::PlayBgm(FName TrackName,float FadeTime)
@@ -178,10 +180,11 @@ void ACourier::PlayBgm(FName TrackName,float FadeTime)
     CurrentBgmName=NAME_None;
     if(auto* S=Sounds.FindRef(TrackName).Get())
     {
-        if(auto* Comp=UGameplayStatics::SpawnSound2D(this,S,CurrentBgmVol,CurrentBgmPitch,0.f,nullptr,false,true))
+        const float InitVol=FMath::Max(0.001f,CurrentBgmVol*BgmVolScale());
+        if(auto* Comp=UGameplayStatics::SpawnSound2D(this,S,InitVol,CurrentBgmPitch,0.f,nullptr,false,true))
         {
             Comp->bIsUISound=true;
-            Comp->FadeIn(FadeTime,CurrentBgmVol);
+            Comp->FadeIn(FadeTime,InitVol);
             BgmComp=Comp;
             CurrentBgmName=TrackName;
         }
@@ -193,7 +196,6 @@ void ACourier::UpdateAudio(float Dt,double Now,double RealNow)
     if(!UseAudio()) return;
     const float RealDt=FMath::Clamp(float(GetWorld()->GetTime().GetDeltaRealTimeSeconds()),0.001f,0.1f);
 
-    // 1. Smooth BGM pitch (slow-mo dip) & volume ducking (splash / failure / result)
     const float TargetPitch=bSlow ? 0.62f : 1.f;
     float TargetVol=0.28f;
     if(Finished() && Score.Base==0) TargetVol=0.09f;
@@ -207,25 +209,24 @@ void ACourier::UpdateAudio(float Dt,double Now,double RealNow)
     if(BgmComp && BgmComp->IsPlaying())
     {
         BgmComp->SetPitchMultiplier(CurrentBgmPitch);
-        BgmComp->SetVolumeMultiplier(CurrentBgmVol);
+        BgmComp->SetVolumeMultiplier(CurrentBgmVol*BgmVolScale());
     }
 
-    // 2. Continuous pitch-rising coiled spring charge loop
-    const bool bShouldCharge=bCharging && !bBlown && !Finished() && WipeState==EWipeState::None;
+    const bool bShouldCharge=bCharging && !bBlown && !Finished() && WipeState==EWipeState::None && SfxVolScale()>0.001f;
     if(bShouldCharge)
     {
         if(!ChargeComp || !ChargeComp->IsPlaying())
         {
             if(auto* S=Sounds.FindRef(TEXT("SpringCharge")).Get())
             {
-                ChargeComp=UGameplayStatics::SpawnSound2D(this,S,0.16f,0.84f,0.f,nullptr,false,false);
+                ChargeComp=UGameplayStatics::SpawnSound2D(this,S,0.16f*SfxVolScale(),0.84f,0.f,nullptr,false,false);
                 if(ChargeComp) ChargeComp->bIsUISound=true;
             }
         }
         if(ChargeComp)
         {
             ChargeComp->SetPitchMultiplier(0.84f+0.72f*float(Charge));
-            ChargeComp->SetVolumeMultiplier(0.16f+0.34f*float(Charge));
+            ChargeComp->SetVolumeMultiplier((0.16f+0.34f*float(Charge))*SfxVolScale());
         }
     }
     else if(ChargeComp && ChargeComp->IsPlaying())
@@ -233,7 +234,6 @@ void ACourier::UpdateAudio(float Dt,double Now,double RealNow)
         ChargeComp->Stop();
     }
 
-    // 3. Physics-inert collision impact SFX (Rebound pinball bounce vs vending cabinet thud)
     if(bStarted && !Finished() && WipeState==EWipeState::None && Body->IsSimulatingPhysics())
     {
         const FVector CurVel=Body->GetPhysicsLinearVelocity();
@@ -253,19 +253,17 @@ void ACourier::UpdateAudio(float Dt,double Now,double RealNow)
             if(bHitRebound)
             {
                 Sound(TEXT("ReboundHit"),FMath::Clamp(float(Impulse/520.),0.42f,0.85f),FMath::RandRange(0.95f,1.08f));
+                AddCameraShake(9.f);
+                SpawnPuff(Here,FVector(0,0,50),55,150,Street::Gold,0.24,1.6f);
                 LastImpactSfxReal=RealNow;
             }
             else if(!Touch || Impulse>340.)
             {
                 Sound(TEXT("BodyThud"),FMath::Clamp(float(Impulse/650.),0.32f,0.70f),FMath::RandRange(0.88f,1.06f));
+                if(Impulse>450.) AddCameraShake(5.5f);
                 LastImpactSfxReal=RealNow;
             }
         }
-        LastBodyVel=CurVel;
-    }
-    else
-    {
-        LastBodyVel=FVector::ZeroVector;
     }
 }
 
@@ -299,12 +297,18 @@ void ACourier::ResetRun()
     FrozenTime=10.;
     ReleasedAt=-1;
     Stroke=0;
+    ShakeAmp=0.f;
+    LastTrailAt=-10.;
+    bNewRecord=bNewNormalBadge=bNewBurstBadge=false;
     for(auto& Part:Debris) if(IsValid(Part)) Part->Destroy();
     Debris.Reset();
+    ClearVfx();
     if(IsValid(Flare)) Flare->Destroy();
     Flare=nullptr;
     bBlown=false;
     TakeoffZ=0.;
+    StandingSurface=nullptr;
+    ResetGimmicks();
     ResetTimePickups();
     Failure.Reset();
     Deadline=BurstAt=Rest=BonusUntil=FinishedAt=FinishedRealAt=ResultSkipOffset=0.;
@@ -334,18 +338,20 @@ void ACourier::ResetRun()
     HeadCol->SetRelativeLocation(FVector(0.0,0.0,106.0));
     if(HeadMesh) HeadMesh->SetVisibility(true,true);
     Bomb->SetVisibility(true,true);
+    ApplySkin();
     bStarted=bCharging=false;
     Charge=ChargeAt=CameraYaw=0;
     LaunchCount=Last=0;
     Blocked=Held;
     UpdatePads();
     Look();
-    PlayBgm(Vista==0 ? TEXT("BGM_City") : Vista==1 ? TEXT("BGM_Forest") : TEXT("BGM_Desert"),0.28f);
+    PlayBgm(FName(Stages::World(Vista).BgmName),0.28f);
 }
 
 void ACourier::UpdatePads()
 {
     Touch=0;
+    StandingSurface=nullptr;
     for(int I=0;I<2;++I)
     {
         FVector P=PadWorld(I);
@@ -356,6 +362,7 @@ void ACourier::UpdatePads()
         {
             Touch|=1<<I;
             TakeoffZ=Hit.ImpactPoint.Z;
+            StandingSurface=Hit.GetComponent();
         }
     }
 }
@@ -376,6 +383,8 @@ void ACourier::Fire()
     const float LaunchVol=Pair ? 0.68f : 0.56f;
     const float LaunchPitch=Pair ? (0.88f+0.24f*float(Charge)) : (0.72f+0.10f*float(Charge));
     if(ChargeComp && ChargeComp->IsPlaying()) ChargeComp->Stop();
+    if(Charge>=0.85)
+        SpawnPuff(GetActorLocation()-FVector(0,0,StartHeight-12.),FVector(0,0,28),60,155,Street::Cream,0.26,0.65f);
     Charge=0;
     bCharging=false;
     ++LaunchCount;
@@ -384,7 +393,6 @@ void ACourier::Fire()
 
 void ACourier::Move(float Dt,double Now,uint16 Down,uint16 Press,uint16 Release)
 {
-    // A launch cannot use the contact left over from its own takeoff.
     if(bTakingOff && (!Touch || Body->GetPhysicsLinearVelocity().Z<=0.)) bTakingOff=false;
     const bool Supported=Touch!=0 && !bTakingOff;
     if(!Supported) { bCharging=false; Charge=0.; }
@@ -481,8 +489,11 @@ void ACourier::SelectStage(int32 Number)
 void ACourier::LoadStage(int32 Number)
 {
     if(!CanEnter(Number)) return;
-    Stage=FMath::Clamp(Number,0,10);
+    Stage=FMath::Clamp(Number,0,Stages::Count());
+    if(Stage>0) SelectedWorld=Stages::Get(Stage).World;
     PendingStage=INDEX_NONE;
+    ConsecutiveRetries=0;
+    LastFailKind=EFailKind::None;
     bSide=false;
     MakeCourse();
     ResetRun();
@@ -498,6 +509,15 @@ void ACourier::Tick(float Dt)
 #endif
     const double Now=GetWorld()->GetTimeSeconds();
     const double RealNow=GetWorld()->GetRealTimeSeconds();
+    const float RealDt=FMath::Clamp(float(GetWorld()->GetTime().GetDeltaRealTimeSeconds()),0.001f,0.1f);
+
+    if(ShakeAmp>0.05f)
+    {
+        ShakeClock+=RealDt;
+        ShakeAmp*=FMath::Exp(-14.f*RealDt);
+    }
+    else ShakeAmp=0.f;
+
     Blocked&=Held;
     const uint16 Down=Held&~Blocked, Press=Down&~Last, Release=Last&~Down;
     Last=Down;
@@ -510,14 +530,14 @@ void ACourier::Tick(float Dt)
     if(PendingStage!=INDEX_NONE) { SelectStage(PendingStage); return; }
     if((Stage && !bStarted && (Press&ChangeRoute)) || (Score.Base && (Press&Advance)))
     {
-        SelectStage(Stage%10+1);
+        SelectStage(Stage%Stages::Count()+1);
         return;
     }
     if((Press&ToggleClock) && !bBlown && !Finished() && WipeState==EWipeState::None) ToggleTimer(Now);
     if(Press&ToggleHUD) bHideHUD=!bHideHUD;
     if(Press&ChangeVista)
     {
-        Vista=(Vista+1)%3;
+        Vista=(Vista+1)%Stages::WorldCount();
         ApplyVista();
     }
     if((Press&Retry) || (!bStarted && (Press&ChangeRoute)))
@@ -529,6 +549,13 @@ void ACourier::Tick(float Dt)
             MakeCourse();
             ResetRun();
             return;
+        }
+        if(bStarted && !Finished())
+        {
+            if(!Touch && !Airborne()) LastFailKind=EFailKind::Tumble;
+            ++ConsecutiveRetries;
+            if(ConsecutiveRetries>=3) ++TipTriggerSerial;
+            if(Records && !bPreviewAll) ++Records->TotalRetries;
         }
         if(UseTransitions())
         {
@@ -545,6 +572,7 @@ void ACourier::Tick(float Dt)
     UpdateAudio(Dt,Now,RealNow);
     AnimateTimePickups(Now);
     AnimateBurst(Now);
+    UpdateVfx(Now,Dt);
     if(WipeState!=EWipeState::None) return;
     if(Finished())
     {
@@ -558,6 +586,7 @@ void ACourier::Tick(float Dt)
     if(!bBlown) UpdatePads();
     if(!bStarted)
     {
+        UpdateGimmicks(Dt,Now);
         if(!(Press&(ForwardLean|BackLean|TurnLeft|TurnRight|Spring))) return;
         StartPhysics();
         Body->AddImpulse(GetActorForwardVector()*CourierTuning::StartPush,NAME_None,true);
@@ -566,12 +595,25 @@ void ACourier::Tick(float Dt)
         bTimeEligible=bClockEnabled;
         Deadline=bClockEnabled?Now+FrozenTime:0.;
     }
+    if(Records && !bPreviewAll) Records->TotalPlaySeconds+=RealDt;
     SetSlowMotion((Down&SlowMotion)!=0);
-    if(!OldContact && Touch && Now-ReleasedAt>.25) Sound(TEXT("Latch"));
+    if(!OldContact && Touch && Now-ReleasedAt>.25)
+    {
+        Sound(TEXT("Latch"));
+        SpawnPuff(GetActorLocation()-FVector(0,0,StartHeight-10.),FVector(0,0,18),42,115,Street::Cream,0.20,0.45f);
+    }
     if(!bBlown) TrackFlip();
+    UpdateGimmicks(Dt,Now);
+    if(bBlown && !Finished() && Now-LastTrailAt>=0.06)
+    {
+        LastTrailAt=Now;
+        const uint32 TrailCol=((int32(Now*20.)%2)==0) ? Street::Gold : Street::Red;
+        SpawnPuff(CabinetCenter(),FVector(0,0,38),48,18,TrailCol,0.34,1.3f);
+    }
     Resolve(Now,Dt,Down,Press,Release);
     Look();
     Previous=CabinetCenter();
+    LastBodyVel=(Body->IsSimulatingPhysics() && !Finished()) ? Body->GetPhysicsLinearVelocity() : FVector::ZeroVector;
 }
 
 double ACourier::Tilt() const
@@ -581,8 +623,6 @@ double ACourier::Tilt() const
 
 void ACourier::Look()
 {
-    // Compression follows the moving feet. It never moves or stops the rigid body.
-    // Follow-through is visual only. Fire() applies the sole physics impulse.
     const double Now=GetWorld()->GetTimeSeconds();
     const double Age=Now-ReleasedAt;
     double Drop=bCharging ? MaxDrop*Charge : 0.;
@@ -598,12 +638,10 @@ void ACourier::Look()
     Housing->SetRelativeLocation({0,0,-Drop});
     for(int I=0;I<2;++I)
     {
-        // Bottom of thick steel coil spring stays anchored at floor (Z=-StartHeight) and stretches down on takeoff!
         Legs[I]->SetRelativeLocation(FVector(0,Pad(I).Y,-StartHeight-Reach));
         const double Length=RestSpringLen-Drop+Reach;
         Coils[I]->SetRelativeScale3D({1.+.15*Charge,1.+.15*Charge,Length/RestSpringLen});
     }
-    // Pulse ticking bomb collar LEDs (steady mint if untimed, rhythmic red, rapid danger strobe under 3 s!)
     if(CollarLEDMat && !bBlown)
     {
         if(!bClockEnabled)
@@ -632,21 +670,25 @@ void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)
 #endif
     if(Map && Stage && Goal)
     {
-        const FVector Center=Goal->GetComponentLocation()*.5+FVector(70,Stage==3?-120.:0.,90);
-        const double Dist=FMath::Max(1400.,Goal->GetComponentLocation().Size2D()+850.);
-        const FVector Offset=Stage==2 ? FVector(-.55,-.20,.87) : FVector(-.24,.53,.83);
-        View.Location=Center+Offset*Dist;
+        const Stages::FStage& Data=Stages::Get(Stage);
+        const FBox B=StageBounds();
+        const FVector Center=B.GetCenter()+FVector(0,0,40);
+        const double Span=FMath::Max(B.GetSize().Size2D(),1100.);
+        const double Dist=FMath::Max(1400.,Span*0.92+450.);
+        const FVector Dir=Data.OverviewDir.IsNearlyZero()
+            ? FVector(-0.24,0.53,0.83)
+            : Data.OverviewDir;
+        View.Location=Center+Dir.GetSafeNormal()*Dist;
         View.Rotation=(Center-View.Location).Rotation();
         View.FOV=70;
         return;
     }
     const FVector Focus=GetActorLocation();
     const FRotator Orbit(0,CameraYaw-21,0);
-    const double Rise=FMath::Clamp(Focus.Z-StartHeight-TakeoffZ,0.,600.);
+    const double Rise=FMath::Clamp(Focus.Z-StartHeight-TakeoffZ,0.,900.);
     View.Location=Focus-Orbit.Vector()*625+FVector(0,0,252+Rise*.65);
     if(Stage)
     {
-        // Raise the trailing camera over walls and archways without changing input yaw.
         FCollisionQueryParams Query(SCENE_QUERY_STAT(StageCamera),false,this);
         const FVector Target=Focus+FVector(0,0,25);
         const FVector Arm=View.Location-Target;
@@ -657,6 +699,13 @@ void ACourier::CalcCamera(float Dt,FMinimalViewInfo& View)
             if(!GetWorld()->SweepTestByChannel(Target,View.Location,FQuat::Identity,ECC_Camera,
                 FCollisionShape::MakeSphere(14),Query)) break;
         }
+    }
+    if(ShakeAmp>0.05f && Screen==EScreen::Playing)
+    {
+        const FVector Right=FRotator(0,Orbit.Yaw,0).RotateVector(FVector::RightVector);
+        const double SX=FMath::Sin(ShakeClock*95.)*ShakeAmp;
+        const double SZ=FMath::Cos(ShakeClock*125.)*ShakeAmp*0.8;
+        View.Location+=Right*SX+FVector(0,0,SZ);
     }
     View.Rotation=(Focus+FVector(0,0,14)+Orbit.Vector()*85-View.Location).Rotation();
     View.FOV=74;
