@@ -254,7 +254,6 @@ void ACourier::UpdateAudio(float Dt,double Now,double RealNow)
             {
                 Sound(TEXT("ReboundHit"),FMath::Clamp(float(Impulse/520.),0.42f,0.85f),FMath::RandRange(0.95f,1.08f));
                 AddCameraShake(9.f);
-                SpawnPuff(Here,FVector(0,0,50),55,150,Street::Gold,0.24,1.6f);
                 LastImpactSfxReal=RealNow;
             }
             else if(!Touch || Impulse>340.)
@@ -338,7 +337,6 @@ void ACourier::ResetRun()
     HeadCol->SetRelativeLocation(FVector(0.0,0.0,106.0));
     if(HeadMesh) HeadMesh->SetVisibility(true,true);
     Bomb->SetVisibility(true,true);
-    ApplySkin();
     bStarted=bCharging=false;
     Charge=ChargeAt=CameraYaw=0;
     LaunchCount=Last=0;
@@ -383,8 +381,6 @@ void ACourier::Fire()
     const float LaunchVol=Pair ? 0.68f : 0.56f;
     const float LaunchPitch=Pair ? (0.88f+0.24f*float(Charge)) : (0.72f+0.10f*float(Charge));
     if(ChargeComp && ChargeComp->IsPlaying()) ChargeComp->Stop();
-    if(Charge>=0.85)
-        SpawnPuff(GetActorLocation()-FVector(0,0,StartHeight-12.),FVector(0,0,28),60,155,Street::Cream,0.26,0.65f);
     Charge=0;
     bCharging=false;
     ++LaunchCount;
@@ -600,7 +596,6 @@ void ACourier::Tick(float Dt)
     if(!OldContact && Touch && Now-ReleasedAt>.25)
     {
         Sound(TEXT("Latch"));
-        SpawnPuff(GetActorLocation()-FVector(0,0,StartHeight-10.),FVector(0,0,18),42,115,Street::Cream,0.20,0.45f);
     }
     if(!bBlown) TrackFlip();
     UpdateGimmicks(Dt,Now);

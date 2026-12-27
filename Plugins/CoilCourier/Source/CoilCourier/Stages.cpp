@@ -82,13 +82,14 @@ static void BuildBackdrop(USceneComponent* Root,EBackdrop Kind,const FBox& Bound
     else if(Kind==EBackdrop::NeonCity)
     {
         Shape(Root,{MidX,0,-540},{SpanX+800.,6200,30},0x0C112B,FRotator::ZeroRotator,TEXT("Cube"),0.12f);
-        // Distant midnight neon skyscrapers framing both sides of the aerial course
-        for(int I=0; I<6; ++I)
+        // Stagger the distant skyline behind the shorter street-facing row.
+        for(int I=0; I<14; ++I)
             for(int S:{-1,1})
             {
-                const double BX=200.+I*780.;
-                const double BY=S*(1450.+(I%2)*310.);
-                const double BH=900.+(I%3)*340.;
+                const int Row=I%2;
+                const double BX=MidX+(I-6.5)*390.;
+                const double BY=S*(1540.+Row*950.+(I/2%2)*210.);
+                const double BH=670.+Row*780.+(I%3)*285.;
                 Shape(Root,{BX,BY,-540.+BH*0.5},{340,340,BH},0x131A3C,FRotator::ZeroRotator,TEXT("Cube"),0.18f);
                 const uint32 NeonCol=(I+S)%2 ? NeonPink : NeonCyan;
                 Shape(Root,{BX,BY-S*174.,-540.+BH-60.},{352,14,22},NeonCol,FRotator::ZeroRotator,TEXT("Cube"),2.4f);
@@ -102,9 +103,9 @@ static void BuildBackdrop(USceneComponent* Root,EBackdrop Kind,const FBox& Bound
             for(int S:{-1,1})
             {
                 const double CX=180.+I*740.;
-                const double CY=S*(1150.+(I%2)*380.);
-                const double CZ=-320.+(I%3)*90.;
-                Shape(Root,{CX,CY,CZ},{520,420,120},Cream,FRotator(0,I*27.,0),TEXT("Sphere"),0.22f);
+                const double CY=S*(1680.+(I%2)*380.);
+                const double CZ=-780.+(I%3)*95.;
+                Model(Root,TEXT("Sky_CloudPuff"),{CX,CY,CZ},{1.15,1.1,.85},{0,I*27.,0});
             }
     }
 }
@@ -116,10 +117,11 @@ static void Supports(USceneComponent* Root,EBackdrop Backdrop,const FPart& Part,
     const FVector Top=Part.Center+FVector(0,0,D.Z*.5);
     if(Backdrop==EBackdrop::CityOpen)
     {
-        const FVector P(Top.X,Top.Y,-319);
-        Shape(Root,P,{D.X-16,D.Y-16,634},0xB57258);
-        for(int I=0; I<5; ++I)
-            Shape(Root,P+FVector(0,0,98.*I-167),{D.X-6,D.Y-6,12},0x7F5047);
+        const double H=Top.Z-D.Z+636.;
+        const FVector P(Top.X,Top.Y,-636.+H*.5);
+        Shape(Root,P,{D.X-16,D.Y-16,H},0xB57258);
+        for(double Z=-530.; Z<Top.Z-D.Z-10.; Z+=98.)
+            Shape(Root,{P.X,P.Y,Z},{D.X-6,D.Y-6,12},0x7F5047);
     }
     else if(Backdrop==EBackdrop::NeonCity)
     {
@@ -143,7 +145,7 @@ static void Supports(USceneComponent* Root,EBackdrop Backdrop,const FPart& Part,
     }
     else if(Backdrop==EBackdrop::DesertCanyon)
     {
-        Model(Root,TEXT("Desert_MesaPlatform"),{Top.X,Top.Y,-547},{D.X/506.,D.Y/480.,3.25});
+        Model(Root,TEXT("Desert_MesaPlatform"),{Top.X,Top.Y,-547},{D.X/506.,D.Y/480.,(Top.Z-D.Z+547.)/140.});
     }
 
     // Subtle landing alignment markers on intermediate playable islands
@@ -154,6 +156,66 @@ static void Supports(USceneComponent* Root,EBackdrop Backdrop,const FPart& Part,
         Shape(Root,P,{D.X*.29,8,2},Cream);
         Shape(Root,P-FVector(0,I*11.,0),{D.X*.17,6,2},Gold);
     }
+}
+
+// The complete solid is always visible. All trim is cosmetic and inset from travel lanes.
+static UStaticMeshComponent* DressBlocker(USceneComponent* Root,const FPart& Part,EBackdrop Theme)
+{
+    const FVector P=Part.Center,D=Part.Size;
+    const bool Night=Theme==NeonCity;
+    uint32 Base=0x496287, Edge=Cream, Accent=Gold;
+    switch(Theme)
+    {
+    case CityOpen:     Base=0xB64738; Edge=Navy; Accent=Cream; break;
+    case ForestLake:   Base=0x995F39; Edge=0x52322B; Accent=Gold; break;
+    case DesertCanyon: Base=0xB95432; Edge=0x743533; Accent=0xFFB863; break;
+    case NeonCity:     Base=0x26235A; Edge=NeonCyan; Accent=NeonPink; break;
+    case SkyClouds:    break;
+    }
+    auto* Main=Shape(Root,P,D,Base);
+    auto Trim=[&](FVector Offset,FVector Size,uint32 Color,double Roll=0.)
+    {
+        Shape(Root,P+Offset,Size,Color,{0,0,Roll},TEXT("Cube"),Night ? 1.9f : .38f);
+    };
+    for(int Sign:{-1,1})
+    {
+        Trim({0,0,Sign*(D.Z*.5-20.)},{D.X+4,D.Y+4,40},Edge);
+        Trim({0,0,Sign*(D.Z*.5-62.)},{D.X+6,D.Y+6,22},Accent);
+    }
+    if(Theme==DesertCanyon)
+    {
+        // Broken strata in the sandstone.
+        for(int I=0; I<5; ++I)
+            Trim({0,0,D.Z*(I-2)*.155},{D.X+3,D.Y+3,I%2 ? 26. : 58.},I%2 ? Edge : Accent);
+    }
+    else
+    {
+        for(int Side:{-1,1})
+        {
+            const double X=Side*(D.X*.5+1.);
+            Trim({0,Side*(D.Y*.5-12.),0},{D.X+4,18,D.Z-150.},Edge);
+            if(Theme==CityOpen)
+            {
+                // Mail envelope sign on both faces of the billboard.
+                const double W=D.Y*.72;
+                Trim({X,0,0},{4,W,W*.56},Cream);
+                for(int Arm:{-1,1})
+                    Trim({X+Side*3.,Arm*W*.22,W*.1},{5,W*.52,W*.047},Navy,Arm*31.);
+            }
+            else if(Theme==ForestLake)
+            {
+                for(int I=-2; I<=2; ++I)
+                    Trim({X,0,D.Z*.155*I},{4,D.Y-18.,24},Edge);
+                Trim({X+Side*2.,0,0},{4,D.Y*.86,30},Accent,Side*36.);
+            }
+            else
+            {
+                for(int I=-2; I<=2; ++I)
+                    Trim({X,0,I*80.},{4,FMath::Min(160.,D.Y*.62),34},Accent,-28.);
+            }
+        }
+    }
+    return Main;
 }
 
 static UStaticMeshComponent* DressPart(USceneComponent* Parent,const FPart& Part,bool bLocalPivot=false)
@@ -253,13 +315,11 @@ static UStaticMeshComponent* DressPart(USceneComponent* Parent,const FPart& Part
     case EVisual::SkyBumper:
         return Model(Parent,TEXT("City_ReboundWall"),Bottom,{D.X/440.,D.Y/26.,D.Z/120.},Part.Rotation);
     case EVisual::GimmickLaunchPad:
-        return Model(Parent,TEXT("Gimmick_LaunchPad"),Bottom,{D.X/200.,D.Y/200.,D.Z/44.},Part.Rotation);
+        return Model(Parent,TEXT("Gimmick_LaunchPad"),Bottom,{D.X/200.,D.Y/200.,D.Z/44.},Part.Rotation+FRotator(0,180,0));
     case EVisual::GimmickMoving:
         return Model(Parent,TEXT("Gimmick_MovingDeck"),Bottom,{D.X/320.,D.Y/280.,D.Z/50.},Part.Rotation);
     case EVisual::GimmickCrumble:
         return Model(Parent,TEXT("Gimmick_CrumblePad"),Bottom,{D.X/260.,D.Y/260.,D.Z/50.},Part.Rotation);
-    case EVisual::GimmickWind:
-        return Model(Parent,TEXT("Gimmick_WindFan"),Bottom,{FMath::Min(1.2,D.X/220.),FMath::Min(1.2,D.Y/220.),1.},Part.Rotation);
     case EVisual::GimmickBreakGlass:
         return Model(Parent,TEXT("Gimmick_BreakGlass"),Bottom,{D.X/40.,D.Y/260.,D.Z/300.},Part.Rotation);
     default:
@@ -386,7 +446,21 @@ void ACourier::MakeStage(USceneComponent* Root)
             W.BaseBottom=Part.Center-FVector(0,0,Part.Size.Z*0.5);
             W.Size=Part.Size;
             W.Accel=Part.Vec;
-            DressPart(Root,Part,false);
+            // Fit the 220 cm square shroud between nearby decks, preserving the full wind volume.
+            if(Part.Visual==GimmickWind)
+            {
+                double Half=FMath::Min(93.5,FMath::Min(W.Size.X,W.Size.Y)*.5);
+                for(const auto& Deck : Data.Parts)
+                {
+                    if(Deck.Type!=Ground && Deck.Type!=LaunchPad && Deck.Type!=Ice) continue;
+                    const FVector Gap=(Part.Center-Deck.Center).GetAbs()-Deck.Size*.5;
+                    const double Clearance=FMath::Max(Gap.X,Gap.Y);
+                    if(Clearance>0.) Half=FMath::Min(Half,Clearance-5.);
+                }
+                const double Scale=FMath::Max(Half,35.)/110.;
+                Model(Root,TEXT("Gimmick_WindFan"),W.BaseBottom-FVector(0,0,95),
+                    {Scale,Scale,1.},Part.Rotation);
+            }
             // Lightweight rising air-stream ribbons so players read updraft zones instantly
             for(int32 I=0; I<6; ++I)
             {
@@ -432,7 +506,7 @@ void ACourier::MakeStage(USceneComponent* Root)
             C.Pivot=Pivot;
             C.Box=Box;
             C.BaseCenter=Part.Center;
-            C.Delay=Part.Vec.X>0.05 ? Part.Vec.X : 0.72;
+            if(Part.Vec.X>0.05) C.Delay=Part.Vec.X;
             C.DropDepth=Part.Vec.Y>10. ? Part.Vec.Y : 480.;
             CrumblePads.Add(MoveTemp(C));
             continue;
@@ -441,7 +515,8 @@ void ACourier::MakeStage(USceneComponent* Root)
         auto* Box=Street::Solid(Root,Part.Center,Part.Size);
         Box->SetRelativeRotation(Part.Rotation);
         Box->SetPhysMaterialOverride(Mat);
-        auto* Mesh=DressPart(Root,Part,false);
+        auto* Mesh=Part.Visual==RouteBlocker ? DressBlocker(Root,Part,WInfo.Backdrop)
+            : DressPart(Root,Part,false);
 
         if(Part.Type==LaunchPad)
         {

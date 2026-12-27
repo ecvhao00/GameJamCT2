@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Engine/OverlapResult.h"
 #include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
 #if WITH_EDITOR
@@ -180,6 +181,14 @@ int32 ACourier::RunStageChecks(float Dt)
                 Bounds&=M->GetCollisionEnabled()==ECollisionEnabled::NoCollision && M->Bounds.BoxExtent.GetMax()>20.;
             }
             Expect(Bounds && Meshes>=Data.Rings.Num()+1,TEXT("centimetre-scale art, no mesh collisions"));
+            if(CrumblePads.Num())
+            {
+                const double Delays[]={0.,1.30,1.25,1.20,1.15};
+                bool Correct=true;
+                for(const auto& Pad:CrumblePads)
+                    Correct&=FMath::IsNearlyEqual(Pad.Delay,Delays[Data.World],.001);
+                Expect(Correct,TEXT("world crumble delay leaves full charge time"));
+            }
             bool Pads=true;
             int32 Count=0;
             for(const FPart& Part:Data.Parts)
@@ -350,14 +359,26 @@ int32 ACourier::RunStageChecks(float Dt)
         if(F==1) { SelectStage(11); bChecked=false; }
         if(F>=2 && !bChecked) Held=Spring;
         if(F==3) Pose({580,0,StartHeight});
-        if(!bChecked && F*Dt>1.05 && CrumblePads.Num()>0)
+        if(!CrumblePads.Num())
+        {
+            Expect(false,TEXT("crumble fixture exists"));
+            ++Step; F=0;
+            return -1;
+        }
+        const auto& Pad=CrumblePads[0];
+        const double SinceLanding=(F-3)*Dt;
+        if(F==3+FMath::FloorToInt(Pad.Delay/Dt)-1)
+            Expect(Pad.TriggeredAt>=0. && !Pad.bFallen &&
+                Pad.Box->GetCollisionEnabled()==ECollisionEnabled::QueryAndPhysics,
+                TEXT("crumble pad supports courier up to delay"));
+        if(!bChecked && SinceLanding>Pad.Delay+.10)
         {
             bChecked=true;
             Expect(CrumblePads[0].bFallen && CrumblePads[0].Box->GetCollisionEnabled()==ECollisionEnabled::NoCollision,
                 TEXT("Crumble pad collapses after standing delay"));
             Held=Retry;
         }
-        else if(bChecked && F*Dt>1.25)
+        else if(bChecked && SinceLanding>Pad.Delay+.30)
         {
             Expect(CrumblePads.Num()>0 && !CrumblePads[0].bFallen &&
                 CrumblePads[0].Box->GetCollisionEnabled()==ECollisionEnabled::QueryAndPhysics,
@@ -445,6 +466,13 @@ int32 ACourier::RunStageChecks(float Dt)
         {27,{2480,0,340},{3100,0,420},-1},
         {29,{3300,160,400},{3900,0,480},-1},
         {30,{3960,0,640},{4560,0,720},-1},
+        // Newly eased jump segments, keeping the original off-centre takeoffs above.
+        {26,{2480,-120,300},{3100,0,360},-1},
+        {27,{1860,210,260},{2520,0,340},4},
+        {28,{2200,-180,240},{2780,0,300},-1},
+        {29,{2080,120,202},{2700,-100,300},5},
+        {29,{2700,-100,300},{3300,100,400},6},
+        {30,{0,0,0},{620,-100,100},1},
         // Burst shortcuts (Original 11 + New Burst verification!)
         {1,{0,0,0},{720,0,0},-1,21},
         {1,{0,0,0},{720,383,0},-1,70},
@@ -461,7 +489,70 @@ int32 ACourier::RunStageChecks(float Dt)
         {23,{1320,0,120},{2300,0,220},-1,43}
     };
     const int32 Arc=PostStage-9;
-    if(Arc>=UE_ARRAY_COUNT(Arcs)) return Bad;
+    if(Arc>=UE_ARRAY_COUNT(Arcs))
+    {
+        // Reproduce the start shortcuts separately from the positive mid-course arcs.
+        // Start on both feet, fire, then change only the attitude and expire the clock.
+        struct FShot { int Level; double JumpTilt, Delay, BurstTilt, Yaw; };
+        static const FShot Shots[]={
+            {4,22,.65,62,0}, {6,22,.65,25,0}, {8,22,1.,25,0}, {10,22,1.35,25,0},
+            {11,22,1.,25,0}, {12,22,.35,25,0}, {13,0,0,36,-15}, {13,38,.35,62,-23},
+            {17,22,1.,25,-3.7}, {21,22,1.35,25,5.9}, {22,22,.15,25,0},
+            {27,22,.15,38,0}, {28,22,.15,25,0}
+        };
+        const int Index=Arc-UE_ARRAY_COUNT(Arcs);
+        if(Index>=UE_ARRAY_COUNT(Shots)) return Bad;
+        const FShot& Shot=Shots[Index];
+        static bool Fired,BlockedShot;
+        static double ApproachSpeed;
+        if(F==1)
+        {
+            SelectStage(Shot.Level);
+            Fired=BlockedShot=false;
+            ApproachSpeed=0.;
+        }
+        if(F==2) Held=Spring;
+        if(F==3)
+        {
+            const FRotator R(-Shot.JumpTilt,Shot.Yaw,0);
+            Pose(FVector(0,0,Radius)+R.RotateVector({0,0,StartHeight-Radius}),R);
+            UpdatePads();
+            Fired=Touch==BothFeet;
+            ChargeAt=Now-1.;
+        }
+        if(F==3+FMath::RoundToInt(Shot.Delay/Dt))
+        {
+            Body->SetWorldRotation(FRotator(-Shot.BurstTilt,Shot.Yaw,0),false,nullptr,ETeleportType::TeleportPhysics);
+            Deadline=Now;
+        }
+        if(bBlown && !Finished() && !BlockedShot)
+        {
+            const double Speed=Body->GetPhysicsLinearVelocity().Size2D();
+            // A natural fall or loss of speed elsewhere must never count as an interception.
+            if(ApproachSpeed>300. && Speed<ApproachSpeed*.86)
+            {
+                TArray<FOverlapResult> Hits;
+                GetWorld()->OverlapMultiByChannel(Hits,GetActorLocation(),GetActorQuat(),ECC_Visibility,
+                    FCollisionShape::MakeBox(Body->GetScaledBoxExtent()+FVector(16)),
+                    FCollisionQueryParams(NAME_None,false,this));
+                for(const FOverlapResult& Hit:Hits)
+                    for(const auto& Part:Stages::Get(Stage).Parts)
+                        if(Part.Visual==RouteBlocker && Hit.GetComponent() &&
+                            Hit.GetComponent()->GetComponentLocation().Equals(Part.Center))
+                            BlockedShot=true;
+            }
+            ApproachSpeed=FMath::Max(ApproachSpeed,Speed);
+        }
+        if(Finished() || F*Dt>7.)
+        {
+            UE_LOG(LogTemp,Display,TEXT("COIL BLOCK ST%02d launched=%d burst=%d hit=%d score=%d pos=%s"),
+                Stage,int(Fired),int(bBlown),int(BlockedShot),Score.Base,*GetActorLocation().ToString());
+            Expect(Fired && bBlown && BlockedShot && Finished() && !Score.Base,
+                Shot.Delay ? TEXT("intercept spawn jump + burst") : TEXT("intercept stationary burst"));
+            ++Step; F=0;
+        }
+        return -1;
+    }
     const auto& A=Arcs[Arc];
     static double Angle;
     static bool Launched, Reflected;

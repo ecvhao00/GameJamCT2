@@ -1,5 +1,6 @@
 #include "Courier.h"
 #include "CourierMenuLayout.h"
+#include "BonusPuzzle.h"
 #include "CourierTuning.h"
 #include "StageData.h"
 #include "CanvasItem.h"
@@ -76,6 +77,9 @@ struct FPainter
     UFont* Body;
     FMenuFrame Frame;
     TSharedRef<FSlateFontMeasure> Measure;
+    const FMenuHover& Hover;
+    double Now;
+    float Pop(FMenuRect B) const { return Hover.Amount(B,Now); }
     FVector2D At(float X,float Y) const { return Frame.Origin+FVector2D(X,Y)*Frame.Scale; }
     void Box(float X,float Y,float W,float H,FLinearColor Tint)
     {
@@ -141,6 +145,21 @@ struct FPainter
             FRotationMatrix(FRotator(0,Degrees,0)) * FTranslationMatrix(FVector(P.X,P.Y,0)));
     }
     void EndTilt() { Canvas->Canvas->PopTransform(); }
+    void PopTilt(FMenuRect B,float Degrees=0.f,float Zoom=.045f,float Lift=3.f)
+    {
+        const float T=Pop(B);
+        const FVector2D P=At(B.X+B.W*.5f,B.Y+B.H*.5f);
+        Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(FVector(-P.X,-P.Y,0)) *
+            FScaleMatrix(FVector(1+Zoom*T,1+Zoom*T,1)) * FRotationMatrix(FRotator(0,Degrees,0)) *
+            FTranslationMatrix(FVector(P.X,P.Y-Lift*T*Frame.Scale,0)));
+    }
+    void DrawBack()
+    {
+        PopTilt(Back,-3.f);
+        Badge(Back,Red,Hover.Current==Back ? Gold : Ink,4,4);
+        Text(TEXT("◀ 타이틀"),108,51,22,132,Cream,true,.5f);
+        EndTilt();
+    }
     void Lock(float X,float Y,float S)
     {
         auto Bar=[&](float DX,float DY,float W,float H,FLinearColor Col)
@@ -164,8 +183,9 @@ struct FPainter
         Box(B.X+4,B.Y+4,B.W-8,118,FLinearColor(.01f,.016f,.05f,.45f));
         Text(FString::Printf(TEXT("%02d"),Number),B.X+14,B.Y+23,22,44,Cream,true);
         const float CX=B.X+B.W/2;
-        Tilt(CX,B.Y+74,-6);
-        Lock(CX,B.Y+74,0.95f);
+        const float T=Pop(B);
+        Tilt(CX,B.Y+74,-6+12*T);
+        Lock(CX,B.Y+74-3*T,.95f+.08f*T);
         EndTilt();
         Tilt(CX,B.Y+148,-4);
         Badge({B.X+22,B.Y+128,B.W-44,38},Gold,Ink,3,4);
@@ -305,30 +325,362 @@ struct FPainter
             Box(CX-8,CY-3,16,5,Mint);
         }
     }
-    void DrawSettingsModal(int32 BgmPct,int32 SfxPct)
+    // Draw the cog as geometry so it works with the game's Korean display font.
+    void Gear(float X,float Y,FLinearColor Fill,FLinearColor Hole)
     {
-        Box(0,0,1280,720,FLinearColor(0.02f,0.03f,0.08f,0.68f));
-        Badge(SettingsPanel,Color(0x162143),Gold,5,10);
-        Box(SettingsPanel.X+5,SettingsPanel.Y+5,SettingsPanel.W-10,10,Mint);
-        Text(TEXT("음량 설정"),640,226,38,320,Gold,true,.5f,4,Red);
-
-        auto DrawVolRow=[&](const TCHAR* Label,float Y,FMenuRect Minus,FMenuRect Plus,int32 Pct,FLinearColor Accent)
+        for(int I=0; I<4; ++I)
         {
-            Text(Label,430,Y+22,26,160,Cream,true);
-            Badge(Minus,Red,Ink,3,4);
-            Text(TEXT("-"),Minus.X+Minus.W*.5f,Minus.Y+Minus.H*.5f-1,28,40,Cream,true,.5f);
-            Badge({Minus.X+Minus.W+8,Y,Plus.X-(Minus.X+Minus.W+16),44},Panel,Accent,3,3);
-            Text(FString::Printf(TEXT("%d%%"),Pct),(Minus.X+Minus.W+Plus.X)*.5f,Y+22,24,100,Accent,true,.5f);
-            Badge(Plus,Mint,Ink,3,4);
-            Text(TEXT("+"),Plus.X+Plus.W*.5f,Plus.Y+Plus.H*.5f-1,28,40,Ink,true,.5f);
-        };
-        DrawVolRow(TEXT("BGM 음량"),BgmMinus.Y,BgmMinus,BgmPlus,BgmPct,Mint);
-        DrawVolRow(TEXT("효과음 SFX"),SfxMinus.Y,SfxMinus,SfxPlus,SfxPct,Gold);
+            Tilt(X,Y,45.f*I);
+            Box(X-4.5f,Y-20,9,40,Fill);
+            EndTilt();
+        }
+        Circle(X,Y,15.5f,Fill);
+        Circle(X,Y,7.f,Hole);
+    }
+    void DrawSettingsButton()
+    {
+        const FMenuRect B=SettingsButton;
+        const float X=B.X+B.W*.5f,Y=B.Y+B.H*.5f;
+        const float T=Pop(B);
+        const FLinearColor Accent=Hover.Current==B ? Mint : Gold;
+        PopTilt(B,-3.f+6.f*T,.055f,1.5f);
+        Badge(B,Ink,Accent,4,5);
+        Tilt(X,Y,32.f*T);
+        Gear(X,Y,Accent,Ink);
+        EndTilt();
+        EndTilt();
+    }
+    void DrawQuitButton(bool Focus)
+    {
+        const FMenuRect B=QuitButton;
+        const float X=B.X+31,Y=B.Y+B.H*.5f;
+        const FLinearColor Fill=Focus ? Red : Ink, Icon=Focus ? Cream : Red;
+        PopTilt(B,-1.5f,.045f,2.f);
+        Badge(B,Fill,Focus ? Ink : Cream,4,5);
+        Circle(X,Y+2,13,Icon);
+        Circle(X,Y+2,8,Fill);
+        Box(X-6,Y-13,12,10,Fill);
+        Box(X-2.5f,Y-14,5,14,Icon);
+        Text(TEXT("게임 종료"),B.X+99,Y-1,22,109,Cream,true,.5f);
+        EndTilt();
+    }
+    void DrawQuitPrompt(bool Accept)
+    {
+        Box(0,0,1280,720,FLinearColor(.008f,.012f,.046f,.68f));
+        Badge({366,251,548,229},Panel,Ink,6,10);
+        Box(372,257,536,8,Gold);
+        Tilt(640,315,-2.f);
+        Text(TEXT("게임을 종료할까요?"),640,312,43,477,Cream,true,.5f,4,Red);
+        EndTilt();
+        for(auto B : {QuitCancel,QuitAccept})
+        {
+            const bool Quit=B==QuitAccept, Focus=Quit==Accept;
+            PopTilt(B,Focus ? -2.f : 0.f);
+            Badge(B,Quit ? Red : Mint,Focus ? Gold : Ink,5,6);
+            Text(Quit ? TEXT("종료") : TEXT("취소"),B.X+B.W*.5f,B.Y+B.H*.5f-1,
+                29,145,Quit ? Cream : Ink,true,.5f);
+            EndTilt();
+        }
+    }
+    void DrawSettings(int32 Selected,int32 Music,int32 Effects)
+    {
+        Badge({198,163,884,449},Color(0x162143),Ink,6,10);
+        Box(204,169,872,9,Gold);
+        Tilt(640,155,-3.f);
+        Badge({497,107,286,88},Red,Ink,5,7);
+        Gear(557,151,Cream,Red);
+        Text(TEXT("설정"),670,149,48,160,Gold,true,.5f,4,Ink);
+        EndTilt();
 
-        Badge(SettingsClose,Gold,Ink,4,6);
-        Text(TEXT("닫기  [ESC]"),SettingsClose.X+SettingsClose.W*.5f,SettingsClose.Y+SettingsClose.H*.5f-1,24,180,Ink,true,.5f);
+        auto DrawRow=[&](int32 Row,const TCHAR* Label,int32 Pct,FLinearColor Accent)
+        {
+            const FMenuRect B=VolumeRow(Row), Bar=VolumeBar(Row);
+            const float Y=B.Y+B.H*.5f;
+            const bool Focus=Selected==Row;
+            Badge(B,Focus ? Color(0x304576) : Panel,Focus ? Accent : Ink,4,6);
+            Text(Label,B.X+30,Y-1,30,139,Cream,true);
+            const FMenuRect Minus=VolumeMinus(Row), Plus=VolumePlus(Row);
+            PopTilt(Minus);
+            Badge(Minus,Red,Ink,4,4);
+            Box(Minus.X+17,Y-3,24,6,Cream);
+            EndTilt();
+            PopTilt(Plus);
+            Badge(Plus,Mint,Ink,4,4);
+            Box(Plus.X+17,Y-3,24,6,Ink);
+            Box(Plus.X+26,Y-12,6,24,Ink);
+            EndTilt();
+            Box(Bar.X-5,Bar.Y-5,Bar.W+10,Bar.H+10,Hover.Current==Bar ? Cream : Ink);
+            const float Step=(Bar.W+4)/10.f;
+            for(int32 I=0; I<10; ++I)
+            {
+                const bool On=I*10<Pct;
+                Box(Bar.X+I*Step,Bar.Y,Step-4,Bar.H,On ? Accent : Color(0x344576));
+                if(On) Box(Bar.X+I*Step,Bar.Y,Step-4,5,FLinearColor(1.f,1.f,1.f,.46f));
+            }
+            Text(FString::Printf(TEXT("%d%%"),Pct),B.X+B.W-25,Y-1,29,108,Accent,true,1.f);
+        };
+        DrawRow(0,TEXT("배경음악"),Music,Mint);
+        DrawRow(1,TEXT("효과음"),Effects,Gold);
+        PopTilt(SettingsClose,-1.5f);
+        Badge(SettingsClose,Gold,Ink,5,6);
+        Text(TEXT("돌아가기"),593,538,27,148,Ink,true,.5f);
+        Keycap(679,520,72,38,TEXT("ESC"));
+        EndTilt();
     }
 };
+namespace Bonus
+{
+// Temporary postcard using the existing transparent victory artwork.
+// For a full-bleed replacement, use Board as the image rect and omit the postcard decorations.
+static UTexture2D* MakeBackground()
+{
+    constexpr int W=int(Board.W), H=int(Board.H);
+    TArray64<uint8> Pixels;
+    Pixels.SetNumUninitialized(W*H*4);
+    for(int Y=0; Y<H; ++Y)
+    {
+        for(int X=0; X<W; ++X)
+        {
+            const float DX=X-W*.5f,DY=Y-H*.5f;
+            const float Rad=FMath::Sqrt(DX*DX+DY*DY);
+            const float A=FMath::Atan2(DY,DX);
+            const float T=FMath::Clamp(.5f+DY/H,0.f,1.f);
+            const bool Ray=FMath::Sin(19*A)>0;
+            const bool Dot=FMath::Square(X%14-7)+FMath::Square(Y%14-7)<8;
+            const int Light=(Ray?22:0)-(Dot?19:0);
+            FColor C(29+int(T*42)+Light,153+int(T*53)+Light,226+Light);
+            if(Rad<248) C=FColor(17,25,51);
+            if(Rad<241) C=FColor(255,Ray?229:206,Dot?45:92);
+            // The cut-in stops at the top of the cap. Round out its silhouette
+            // on the postcard background, leaving the original texture untouched.
+            if(Y>=48 && Y<=116 && X>=426 && X<691)
+            {
+                const float U=X-558.f, V=Y-211.f;
+                const float R=FMath::Sqrt(U*U+V*V);
+                if(R<156)
+                {
+                    const float Seam=14.f-.95f*(Y-55);
+                    C=R>150 ? FColor::Black : U<-70 ? FColor(178,39,65) :
+                        R>144 && U>0 ? FColor(255,162,167) : FColor(222,50,66);
+                    if(FMath::Abs(U-Seam)<1.6f) C=FColor(45,9,14);
+                }
+            }
+            FMemory::Memcpy(Pixels.GetData()+4*(Y*W+X),&C,4);
+        }
+    }
+    UTexture2D* Tex=UTexture2D::CreateTransient(W,H,PF_B8G8R8A8,NAME_None,Pixels);
+    Tex->SRGB=true;
+    Tex->UpdateResource();
+    return Tex;
+}
+
+static void Spark(FPainter& D,float X,float Y,float Size,FLinearColor Tint,int Tips=4)
+{
+    TArray<FCanvasUVTri> Tris;
+    Star(Tris,D.At(X+2,Y+3),Size*1.16f*D.Frame.Scale,Ink,Tips);
+    Star(Tris,D.At(X,Y),Size*D.Frame.Scale,Tint,Tips);
+    D.Canvas->K2_DrawTriangle(nullptr,MoveTemp(Tris));
+}
+
+static void DrawNotice(FPainter& D,float Remaining)
+{
+    if(Remaining<=0.f) return;
+    const float Slide=1.f-FMath::SmoothStep(0.f,.14f,2.f-Remaining);
+    const float Y=360.f+18.f*Slide;
+    D.Box(0,0,1280,720,FLinearColor(.01f,.02f,.06f,.38f));
+    D.Tilt(640,Y,-1.5f);
+    D.Badge({316,Y-47,648,94},Panel,Ink,6,8);
+    D.Box(322,Y-41,636,6,Gold);
+    D.Lock(373,Y,.86f);
+    D.Text(FString::Printf(TEXT("%d스테이지를 클리어하면 특전이 열려요!"),Stages::Count()),
+        678,Y,30,522,Cream,true,.5f);
+    D.EndTilt();
+}
+
+static void DrawButton(FPainter& D,int32 Count,bool Unlocked,bool Focus,float Time)
+{
+    const FMenuRect B=BonusButton;
+    const float CY=B.Y+B.H*.5f;
+    D.PopTilt(B,Focus ? -3.5f : -1.6f,.035f,3.f);
+    if(!Unlocked)
+    {
+        D.Badge(B,Color(0x3d486b),Focus ? Gold : Ink,5,7);
+        D.Text(TEXT("특전 일러스트"),B.X+34,CY-2,29,190,Focus ? Cream : Color(0xb1bbcf),true);
+        D.Lock(B.X+B.W-48,CY-2,.67f);
+        D.EndTilt();
+        return;
+    }
+    D.Badge(B,Focus ? Mint : Gold,Ink,5,7);
+    D.Box(B.X+5,B.Y+B.H-11,B.W-10,6,Focus ? Color(0x00ba9a) : Color(0xff9a24));
+    D.Text(TEXT("특전 일러스트"),B.X+72,CY-3,25,138,Ink,true);
+    D.Badge({B.X+216,CY-20,80,36},Ink,Ink,2,0);
+    D.Text(FString::Printf(TEXT("%d/%d"),Count,Goal),B.X+256,CY-3,19,70,Cream,true,.5f);
+    D.EndTilt();
+    const float SX=B.X+25,SY=CY-3-3*D.Pop(B);
+    D.Tilt(SX,SY,-12.f);
+    D.Badge({SX-33,SY-33,66,72},Cream,Ink,4,4);
+    D.Box(SX-24,SY-24,48,45,Red);
+    Spark(D,SX,SY-1,21,Gold,5);
+    D.EndTilt();
+    Spark(D,SX+31,SY-31,11+2*FMath::Sin(Time*3.f),Focus?Gold:Mint);
+}
+
+static void DrawPostcard(FPainter& D,UTexture2D* Sky,UTexture2D* Art)
+{
+    D.Image(Sky,Board);
+    const float X=Board.X,Y=Board.Y;
+    // Toy skyline and clouds behind the courier.
+    for(int I=0; I<5; ++I)
+    {
+        const float CX=X+686+72*I;
+        D.Circle(CX,Y+302+18*(I%2),42+(I%3)*8,Cream);
+    }
+    D.Box(X+680,Y+310,340,230,Cream);
+    for(int I=0; I<6; ++I)
+    {
+        const float H=118+((I*5)%7)*18;
+        const float BX=X+648+I*62, BY=Y+Board.H-H;
+        D.Box(BX,BY,62,H,Ink);
+        D.Box(BX+4,BY+4,54,H-4,I%2 ? Color(0x234285) : Color(0x2c65b0));
+        for(int R=0; R<5; ++R)
+            for(int C=0; C<2; ++C)
+                if(24+24*R<H) D.Box(BX+12+22*C,BY+14+24*R,14,10,(R+C+I)%3 ? Mint : Gold);
+    }
+    if(Art)
+    {
+        // The face in VictoryIllust is at (72%, 31%). Centre it under piece 70.
+        constexpr float W=896.f;
+        const float H=W*Art->GetSizeY()/FMath::Max(1,Art->GetSizeX());
+        const float L=Board.W*.5f-W*.72f, T=Board.H*.5f-H*.31f;
+        const FVector2D From(FMath::Max(0.f,L),FMath::Max(0.f,T));
+        const FVector2D To(FMath::Min(Board.W,L+W),FMath::Min(Board.H,T+H));
+        D.Canvas->K2_DrawTexture(Art,D.At(X+From.X,Y+From.Y),(To-From)*D.Frame.Scale,
+            (From-FVector2D(L,T))/FVector2D(W,H),(To-From)/FVector2D(W,H),
+            FLinearColor::White,BLEND_Translucent,0,FVector2D::ZeroVector);
+    }
+    D.Tilt(X+192,Y+105,-9);
+    D.Text(TEXT("SPECIAL"),X+43,Y+62,65,276,Gold,true,0,6,Red);
+    D.Text(TEXT("DELIVERY!"),X+24,Y+122,72,356,Cream,true,0,6,Red);
+    D.EndTilt();
+    D.Tilt(X+889,Y+438,6);
+    D.Badge({X+792,Y+408,197,62},Red,Ink,5,6);
+    D.Text(TEXT("배달 완료!"),X+890,Y+437,32,173,Cream,true,.5f);
+    D.EndTilt();
+    Spark(D,X+826,Y+120,58,Gold,5);
+    Spark(D,X+930,Y+189,38,Mint,5);
+    Spark(D,X+744,Y+60,20,Cream);
+    Spark(D,X+937,Y+66,24,Cream);
+    Spark(D,X+186,Y+231,32,Cream);
+    Spark(D,X+73,Y+310,17,Mint);
+    Spark(D,X+759,Y+302,32,Cream);
+    Spark(D,X+834,Y+327,16,Gold);
+    Spark(D,X+700,Y+435,27,Cream);
+    Spark(D,X+93,Y+465,35,Gold,5);
+}
+
+// Paint all opaque puzzle backs in one batch. Later tabs cover the joins below them.
+static void DrawBacks(FPainter& D,int32 Open,float Phase,float Time)
+{
+    const auto& Layout=Pieces();
+    TArray<FCanvasUVTri> Tris;
+    Tris.Reserve((Goal-Open)*102);
+    auto Triangle=[&](FVector2D A,FVector2D B,FVector2D C,FLinearColor Tint)
+    {
+        auto& T=Tris.AddDefaulted_GetRef();
+        T.V0_Pos=A; T.V1_Pos=B; T.V2_Pos=C;
+        T.V0_UV=T.V1_UV=T.V2_UV=FVector2D::ZeroVector;
+        T.V0_Color=T.V1_Color=T.V2_Color=Tint;
+    };
+    auto Rect=[&](float X,float Y,float W,float H,FLinearColor Tint)
+    {
+        const FVector2D A=D.At(X,Y),B=D.At(X+W,Y),C=D.At(X+W,Y+H),E=D.At(X,Y+H);
+        Triangle(A,B,C,Tint);
+        Triangle(A,C,E,Tint);
+    };
+    auto Knob=[&](FVector2D Center,float Radius,FLinearColor Tint)
+    {
+        const FVector2D C=D.At(Center.X,Center.Y);
+        const float R=Radius*D.Frame.Scale;
+        FVector2D Prev=C+FVector2D(R,0);
+        for(int K=1; K<=16; ++K)
+        {
+            const float A=K*UE_PI/8.f;
+            const FVector2D P=C+FVector2D(FMath::Cos(A),FMath::Sin(A))*R;
+            Triangle(C,Prev,P,Tint);
+            Prev=P;
+        }
+    };
+    for(int I=Open; I<Goal; ++I)
+    {
+        const auto& Piece=Layout[I];
+        const FMenuRect& B=Piece.Rect;
+        const bool Last=I==Goal-1, Next=I==Open;
+        const float CX=B.X+B.W*.5f,CY=B.Y+B.H*.5f;
+        const float Scale=Next ? 1.f-FMath::SmoothStep(.15f,1.f,Phase) : 1.f;
+        if(Scale<.09f) continue;
+        const float W=B.W*Scale,H=B.H*Scale,L=CX-W*.5f,T=CY-H*.5f;
+        const float Rim=1.6f*Scale;
+        const FLinearColor Fill=Next ? Gold : Last ? Color(0x233468) :
+            Color((I%2) ? 0x31487c : 0x3b548e);
+        Rect(L-Rim,T-Rim,W+2*Rim,H+2*Rim,Ink);
+        for(const FVector2D& Tab:Piece.Tabs)
+            Knob(FVector2D(CX,CY)+(Tab-FVector2D(CX,CY))*Scale,12.5f*Scale,Ink);
+        Rect(L+Rim,T+Rim,W-2*Rim,H-2*Rim,Fill);
+        Rect(L+Rim,T+Rim,W-2*Rim,3*Scale,Next?Cream:Color(0x5675ae));
+        for(const FVector2D& Tab:Piece.Tabs)
+            Knob(FVector2D(CX,CY)+(Tab-FVector2D(CX,CY))*Scale,9.3f*Scale,Fill);
+        if(!Last)
+        {
+            const float R=Next ? 16.f+1.5f*FMath::Sin(Time*4.f) : 8.f;
+            Star(Tris,D.At(CX,CY),D.Frame.Scale*R*Scale,Next?Ink:Color(0x526ba5));
+        }
+    }
+    D.Canvas->K2_DrawTriangle(nullptr,MoveTemp(Tris));
+    if(Open<Goal-1 || Phase<.15f)
+    {
+        const FMenuRect& Face=Layout.Last().Rect;
+        const float CX=Face.X+Face.W*.5f,CY=Face.Y+Face.H*.5f;
+        D.Lock(CX,CY-17,1.08f);
+        D.Text(TEXT("★ 70"),CX,CY+46,28,165,Open==Goal-1?Ink:Gold,true,.5f);
+    }
+}
+
+static void DrawGallery(FPainter& D,UTexture2D* Sky,UTexture2D* Art,float Progress,int Target,
+                        bool Preview,float Time)
+{
+    const int32 Open=FMath::FloorToInt(Progress);
+    const bool Done=Open==Goal;
+    const bool Moving=Open<Target;
+    D.DrawBack();
+    D.Tilt(358,52,-2);
+    D.Text(TEXT("특전 일러스트"),212,50,47,325,Gold,true,0,5,Red);
+    D.EndTilt();
+    D.Badge({568,27,325,50},Panel,Ink,4,4);
+    D.Text(FString::Printf(TEXT("★ %d / %d"),Open,Goal),638,51,23,119,Gold,true,.5f);
+    D.Box(709,44,164,15,Ink);
+    if(Open>0) D.Box(709,44,164.f*Open/Goal,15,Mint);
+    if(Target>0)
+    {
+        D.PopTilt(BonusReplay,1.f);
+        D.Badge(BonusReplay,Mint,Ink,4,4);
+        D.Text(Moving ? TEXT("건너뛰기") : TEXT("다시 조립"),1080,50,23,162,Ink,true,.5f);
+        D.Keycap(1170,37,59,27,TEXT("Enter"),Cream,Ink);
+        D.EndTilt();
+    }
+    D.Badge({Board.X-12,Board.Y-12,Board.W+24,Board.H+24},Done?Gold:Cream,Ink,5,7);
+    DrawPostcard(D,Sky,Art);
+    if(!Done) DrawBacks(D,Open,Progress-Open,Time);
+    if(Preview)
+        D.Text(TEXT("PREVIEW    ◀ / ▶  조각 수 변경     ·     Home  0개     ·     End  70개"),640,686,18,1000,Mint,true,.5f);
+    else if(Moving)
+        D.Text(TEXT("별 하나에 한 조각!    ·    일러스트를 조립하는 중"),640,686,19,850,Cream,true,.5f);
+    else if(Done)
+        D.Text(TEXT("특전 일러스트 완성!"),640,685,23,690,Gold,true,.5f);
+    else
+        D.Text(FString::Printf(TEXT("별 하나에 한 조각!    ·    완성까지 별 %d개"),Goal-Target),640,686,19,850,Cream,true,.5f);
+}
+} // namespace Bonus
+
 } // namespace CourierMenu
 
 void ACourierHUD::DrawStars(float X,float Y,float Radius,int32 Count,float Age)
@@ -378,7 +730,7 @@ void ACourierHUD::DrawMenu(const ACourier* P)
     FMenuFrame Frame(Canvas->SizeX,Canvas->SizeY);
     FPainter D{Canvas,this,DisplayFont?DisplayFont.Get():GEngine->GetLargeFont(),
         BodyFont?BodyFont.Get():GEngine->GetLargeFont(),Frame,
-        FSlateApplication::Get().GetRenderer()->GetFontMeasureService()};
+        FSlateApplication::Get().GetRenderer()->GetFontMeasureService(),P->MenuHover,GetWorld()->GetRealTimeSeconds()};
     const bool Reveal=P->Screen==ACourier::EScreen::Departure;
     const float Age=Reveal?P->DepartureAge():0.f;
     const float Exit=FMath::SmoothStep(.85f,1.54f,Age);
@@ -398,10 +750,15 @@ void ACourierHUD::DrawMenu(const ACourier* P)
     else
     {
         DrawRect(Ink,0,0,Canvas->SizeX,Canvas->SizeY);
-        D.Image(IsTitle ? TitleBackground.Get() : ResultBgTex.Get(),{0,0,1280,720});
+        D.Image(IsTitle && !P->bSettingsOpen ? TitleBackground.Get() : ResultBgTex.Get(),{0,0,1280,720});
     }
     const float Time=GetWorld()->GetRealTimeSeconds();
-    if(IsTitle)
+    if(P->bSettingsOpen && !Reveal)
+    {
+        D.DrawSettings(P->SettingsRow,FMath::RoundToInt(P->BgmVolScale()*100.f),
+            FMath::RoundToInt(P->SfxVolScale()*100.f));
+    }
+    else if(IsTitle)
     {
         const float Bob=4.f*FMath::Sin(Time*1.9f);
         const float Alpha=1.f-FMath::SmoothStep(.08f,.44f,Age);
@@ -422,10 +779,9 @@ void ACourierHUD::DrawMenu(const ACourier* P)
 
         if(!Reveal)
         {
-            D.Badge(TitleSettings,Ink,Gold,3,4);
-            D.Text(FString::Printf(TEXT("음량  B%d%% · S%d%%"),
-                FMath::RoundToInt(P->BgmVolScale()*100.f),FMath::RoundToInt(P->SfxVolScale()*100.f)),
-                TitleSettings.X+TitleSettings.W*.5f,TitleSettings.Y+TitleSettings.H*.5f-1,18,TitleSettings.W-16,Cream,true,.5f);
+            Bonus::DrawButton(D,P->EarnedPieces(),P->CanOpenBonus(),P->TitleChoice==3,Time);
+            D.DrawQuitButton(P->TitleChoice==4);
+            D.DrawSettingsButton();
         }
 
         Canvas->Canvas->PushRelativeTransform(FTranslationMatrix(FVector(-(Frame.Origin.X+740*Frame.Scale)*Exit,0,0)));
@@ -440,22 +796,30 @@ void ACourierHUD::DrawMenu(const ACourier* P)
         for(int I=0;I<3;++I)
         {
             const bool Focus=P->TitleChoice==I;
-            FMenuRect B=I==0 ? Start : I==1 ? Choose : Help;
-            if(Focus) B.X+=9;
-            D.Tilt(B.X+B.W/2,B.Y+B.H/2,-1.5f);
+            const FMenuRect B=I==0 ? Start : I==1 ? Choose : Help;
             const bool Locked=I==1 && !P->CanSelect();
+            const float T=D.Pop(B);
+            D.PopTilt(B,-1.5f,Locked ? 0.f : .038f,Locked ? 0.f : 3.f);
             const FLinearColor Fill=Locked ? Color(0x3d486b)
                 : Focus ? Mint
                 : (I==2 ? Gold : Cream);
-            D.Badge(B,Fill,Ink,5,8);
+            D.Badge(B,Fill,Ink,5,8+3*T);
             const TCHAR* BtnText=I==0 ? TEXT("배달 출발!") : I==1 ? TEXT("스테이지 선택") : TEXT("도움말");
-            D.Text(BtnText,B.X+53,B.Y+B.H/2-2,I==2?32:34,268,Locked?Color(0xb1bbcf):Ink,true);
-            if(Locked) D.Lock(B.X+B.W-49,B.Y+B.H/2,.64f);
-            else if(Focus) D.Text(TEXT("▶▶"),B.X+B.W-54,B.Y+B.H/2,23,54,Ink,true,.5f);
+            D.Text(BtnText,B.X+53+(Focus?9:0),B.Y+B.H/2-2,I==2?32:34,268,Locked?Color(0xb1bbcf):Ink,true);
+            if(Locked) D.Lock(B.X+B.W-49,B.Y+B.H/2-3*T,.64f+.08f*T);
+            else if(Focus) D.Text(TEXT("▶▶"),B.X+B.W-54+10*T,B.Y+B.H/2,23,54,Ink,true,.5f);
             else if(I==2) D.Text(TEXT("?"),B.X+B.W-48,B.Y+B.H/2-1,30,44,Ink,true,.5f);
+            if(!Locked && T>.05f)
+            {
+                Bonus::Spark(D,B.X+3,B.Y+12,15*T,Gold);
+                Bonus::Spark(D,B.X-10,B.Y+31,8*T,Cream);
+            }
             D.EndTilt();
         }
         Canvas->Canvas->PopTransform();
+        if(!Reveal && !P->bScreenChange && !P->CanOpenBonus())
+            Bonus::DrawNotice(D,P->BonusNoticeUntil-Time);
+        if(P->bQuitOpen) D.DrawQuitPrompt(P->bQuitSelected);
         if(Reveal)
         {
             const float Flash=FMath::Max(0.f,1.f-FMath::Abs(Age-.24f)/.18f);
@@ -463,13 +827,15 @@ void ACourierHUD::DrawMenu(const ACourier* P)
             if(Exit>=1.f) return;
         }
     }
+    else if(P->Screen==ACourier::EScreen::Bonus)
+    {
+        if(!BonusBackground) BonusBackground=Bonus::MakeBackground();
+        Bonus::DrawGallery(D,BonusBackground,VictoryIllustTex,P->BonusProgress(),P->BonusTarget,P->bPreviewAll,Time);
+    }
     else if(P->Screen==ACourier::EScreen::Help)
     {
         const FLinearColor Coral=Color(0xff6b7a);
-        D.Tilt(108,52,-3.f);
-        D.Badge(Back,Red,Ink,4,4);
-        D.Text(TEXT("◀ 타이틀"),108,51,22,132,Cream,true,.5f);
-        D.EndTilt();
+        D.DrawBack();
         D.Tilt(300,52,-2.f);
         D.Text(TEXT("도움말"),206,50,50,210,Gold,true,0.f,5,Red);
         D.EndTilt();
@@ -479,8 +845,8 @@ void ACourierHUD::DrawMenu(const ACourier* P)
         {
             const FMenuRect TB=HelpTabBtn(T);
             const bool Active=(P->HelpTab==T);
-            D.Tilt(TB.X+TB.W*.5f,TB.Y+TB.H*.5f,Active ? -1.5f : 1.f);
-            D.Badge(TB,Active ? Mint : Color(0x233362),Active ? Gold : Ink,4,5);
+            D.PopTilt(TB,Active ? -1.5f : 1.f);
+            D.Badge(TB,Active ? Mint : Color(0x233362),Active ? Gold : D.Hover.Current==TB ? Mint : Ink,4,5);
             D.Text(TabNames[T],TB.X+TB.W*.5f,TB.Y+TB.H*.5f-1.f,24,TB.W-20.f,Active ? Ink : Cream,true,.5f);
             D.EndTilt();
         }
@@ -621,7 +987,7 @@ void ACourierHUD::DrawMenu(const ACourier* P)
             }
 
             D.Badge({56,488,554,148},Color(0x111a36),Gold,4,4);
-            D.Text(TEXT("별점 & 배지 · 스킨 해금"),78,518,22,360,Gold,true);
+            D.Text(TEXT("별점과 배지"),78,518,22,360,Gold,true);
             D.Stars(128,566,14,1); D.Text(TEXT("배달 성공 (다음 코스 해금 + 일반/폭발 배지)"),196,566,17,398,Cream);
             D.Stars(128,604,14,2); D.Text(TEXT("1,100점↑"),196,604,18,108,Mint,true);
             D.Stars(364,604,14,3); D.Text(TEXT("1,400점↑"),432,604,18,140,Gold,true);
@@ -640,8 +1006,8 @@ void ACourierHUD::DrawMenu(const ACourier* P)
                  TEXT("첫 키 입력 전까지 10초 정지! Tab 지도로 미리 동선을 살펴보세요."), Mint, Mint, true},
                 {TEXT("04"), TEXT("슬로우 모션은 감점 없이!"),
                  TEXT("왼쪽 Shift를 누른 채 착지해도 시간 보너스와 별점 기준은 같아요."), Color(0x65caff), Color(0x65caff), true},
-                {TEXT("05"), TEXT("별과 폭발 배지로 스킨 해금!"),
-                 TEXT("코스별 별과 폭발 배지를 모아 자판기 스킨 4종을 모두 열어 보세요!"), Gold, Gold, true}
+                {TEXT("05"), TEXT("별 하나에 한 조각!"),
+                 TEXT("30스테이지 클리어로 특전 해금! 별 70개로 그림을 완성하세요."), Gold, Gold, true}
             };
             for(int32 I=0; I<5; ++I)
             {
@@ -663,10 +1029,7 @@ void ACourierHUD::DrawMenu(const ACourier* P)
         // =====================================================================
         // STAGE SELECT: 5-WORLD TABS + 3x2 STAGE CARD GRID + MASTERY BADGES
         // =====================================================================
-        D.Tilt(108,52,-3.f);
-        D.Badge(Back,Red,Ink,4,4);
-        D.Text(TEXT("◀ 타이틀"),108,51,22,132,Cream,true,.5f);
-        D.EndTilt();
+        D.DrawBack();
         D.Tilt(320,52,-2.f);
         D.Text(TEXT("스테이지 선택"),200,50,46,340,Gold,true,0.f,5,Red);
         D.EndTilt();
@@ -675,19 +1038,11 @@ void ACourierHUD::DrawMenu(const ACourier* P)
         const int32 AllStars=P->TotalStars();
         const int32 MaxStars=Stages::Count()*3;
         const int32 AllBursts=P->TotalBurstBadges();
-        D.Badge({536,30,286,44},Ink,Gold,3,4);
+        D.Badge({842,28,322,48},Ink,Gold,3,4);
         D.Text(FString::Printf(TEXT("★ %d/%d   ·   폭발 %d/%d"),AllStars,MaxStars,AllBursts,Stages::Count()),
-            679,52,18,266,Gold,true,.5f);
+            1003,52,20,302,Gold,true,.5f);
 
-        // Top-right Skin selector & Volume Settings buttons
-        static const TCHAR* SkinNames[ACourier::SkinCount]={TEXT("레드"),TEXT("민트소다"),TEXT("골드"),TEXT("네온밤")};
-        const int32 CurSkin=P->Records ? FMath::Clamp(P->Records->SelectedSkin,0,ACourier::SkinCount-1) : 0;
-        D.Badge(SelectSkinBtn,Color(0x233362),Mint,3,4);
-        D.Text(FString::Printf(TEXT("스킨: %s"),SkinNames[CurSkin]),
-            SelectSkinBtn.X+SelectSkinBtn.W*.5f,SelectSkinBtn.Y+SelectSkinBtn.H*.5f-1,18,SelectSkinBtn.W-16,Mint,true,.5f);
-
-        D.Badge(SelectSetBtn,Color(0x233362),Gold,3,4);
-        D.Text(TEXT("음량 설정"),SelectSetBtn.X+SelectSetBtn.W*.5f,SelectSetBtn.Y+SelectSetBtn.H*.5f-1,18,SelectSetBtn.W-16,Gold,true,.5f);
+        D.DrawSettingsButton();
 
         // 5 World Tabs across X=34..822
         const int32 Open=P->LastOpenStage();
@@ -700,7 +1055,9 @@ void ACourierHUD::DrawMenu(const ACourier* P)
             const bool bWorldOpen=(F1<=Open);
             const bool bActive=(P->SelectedWorld==WIdx);
             const FLinearColor Accent=Color(WInfo.AccentRGB);
-            D.Badge(TB,bActive ? Color(0x344779) : (bWorldOpen ? Panel : Color(0x1a223b)),
+            const bool Hot=bWorldOpen && D.Hover.Current==TB;
+            if(bWorldOpen) D.PopTilt(TB,0.f,.025f,3.f);
+            D.Badge(TB,Hot ? Color(0x475f99) : bActive ? Color(0x344779) : (bWorldOpen ? Panel : Color(0x1a223b)),
                 bActive ? Gold : (bWorldOpen ? Accent : Ink),3,4);
             D.Box(TB.X+3,TB.Y+3,TB.W-6,5,bWorldOpen ? Accent : Color(0x3a4668));
             D.Text(WInfo.ShortName,TB.X+TB.W*.5f,TB.Y+20,16,TB.W-12,
@@ -710,6 +1067,7 @@ void ACourierHUD::DrawMenu(const ACourier* P)
                     TB.X+TB.W*.5f,TB.Y+37,14,TB.W-12,Accent,false,.5f);
             else
                 D.Text(TEXT("LOCKED"),TB.X+TB.W*.5f,TB.Y+37,13,TB.W-12,Color(0x7c87a6),true,.5f);
+            if(bWorldOpen) D.EndTilt();
         }
 
         const auto BestText=[](int32 Score)
@@ -735,12 +1093,19 @@ void ACourierHUD::DrawMenu(const ACourier* P)
             const bool Focus=(StageNum==P->SelectedStage);
             const float X=B.X,Y=B.Y,CX=X+B.W/2;
             const FLinearColor Theme=Color(Stages::World(Data.World).AccentRGB);
-            if(Focus) D.Tilt(CX,Y+B.H*.5f,-1.6f);
-            D.Badge(B,Focus ? Color(0x344779) : Panel,Focus?Gold:Ink,4,5);
+            const float T=D.Pop(B);
+            const bool Hot=D.Hover.Current==B;
+            D.PopTilt(B,Focus ? -1.6f : .85f*T,.022f,3.f);
+            D.Badge(B,Focus ? Color(0x344779) : Hot ? Color(0x244665) : Panel,Focus ? Gold : Hot ? Mint : Ink,4,5+2*T);
             D.Box(X+4,Y+4,B.W-8,6,Theme);
             D.Image(Thumb,{X+4,Y+10,B.W-8,112},true);
             D.Badge({X+10,Y+16,46,30},Ink,Cream,2,2);
             D.Text(FString::Printf(TEXT("%02d"),StageNum),X+33,Y+31,21,38,Gold,true,.5f);
+            if(T>.05f)
+            {
+                Bonus::Spark(D,X+B.W-17,Y+23,14*T,Focus ? Gold : Mint);
+                Bonus::Spark(D,X+B.W-34,Y+36,7*T,Cream);
+            }
 
             D.Text(Data.Title,CX,Y+142,18,B.W-18,Cream,false,.5f);
             const int32 High=(P->Records && P->Records->BestScores.IsValidIndex(N)) ? P->Records->BestScores[N] : 0;
@@ -754,7 +1119,7 @@ void ACourierHUD::DrawMenu(const ACourier* P)
             D.Text(bNorm ? TEXT("일반 OK") : TEXT("일반"),X+66,Y+217,15,96,bNorm ? Ink : Color(0x7c8aa8),true,.5f);
             D.Badge({X+132,Y+202,108,30},bBrst ? Color(0xff7d32) : Color(0x16203c),bBrst ? Gold : Color(0x3b4a70),2,2);
             D.Text(bBrst ? TEXT("폭발 OK") : TEXT("폭발"),X+186,Y+217,15,96,bBrst ? Ink : Color(0x7c8aa8),true,.5f);
-            if(Focus) D.EndTilt();
+            D.EndTilt();
         }
 
         // Right Detail Panel
@@ -764,22 +1129,18 @@ void ACourierHUD::DrawMenu(const ACourier* P)
         const int32 High=(P->Records && P->Records->BestScores.IsValidIndex(Index)) ? P->Records->BestScores[Index] : 0;
         const bool bNorm=(P->Records && P->Records->NormalCleared.IsValidIndex(Index)) && P->Records->NormalCleared[Index];
         const bool bBrst=(P->Records && P->Records->BurstCleared.IsValidIndex(Index)) && P->Records->BurstCleared[Index];
-        const int32 Clocks=Choice.Rings.Num();
         const FLinearColor Tint=Color(ChoiceWorld.AccentRGB);
 
         D.Badge({842,92,407,574},Color(0x162143),Ink,5,7);
         D.Box(847,97,397,8,Gold);
-        D.Text(FString::Printf(TEXT("STAGE %02d"),Index+1),867,132,36,218,Gold,true,0,3);
-        D.Text(ChoiceWorld.Name,1223,132,19,135,Tint,false,1);
-        D.Text(Choice.Title,867,168,22,355,Cream);
-        D.Image(GetThumb(Index),{867,190,358,170},true);
-        D.Text(TEXT("공략 TIP"),868,384,17,130,Gold,true);
-        D.Text(Choice.Hint,868,412,17,358,Cream);
-        D.Box(868,434,356,2,Color(0x39496b));
-        D.Text(FString::Printf(TEXT("회중시계 %d개  ·  최대 %d초"),Clocks,10+Clocks*2),868,458,18,352,Tint);
-        D.Text(TEXT("최고 기록"),868,498,18,96,Cream);
-        D.Text(BestText(High),970,498,21,110,Gold,true);
-        D.Stars(1162,497,16,StarsForScore(High));
+        D.Text(FString::Printf(TEXT("STAGE %02d"),Index+1),867,140,39,218,Gold,true,0,3);
+        D.Text(ChoiceWorld.Name,1223,140,20,135,Tint,false,1);
+        D.Text(Choice.Title,867,188,27,358,Cream,true);
+        D.Box(861,215,370,213,Ink);
+        D.Image(GetThumb(Index),{866,220,360,203},true);
+        D.Text(TEXT("최고 기록"),868,461,17,140,Tint,true);
+        D.Text(BestText(High),868,492,27,168,Cream,true);
+        D.Stars(1133,478,23,StarsForScore(High));
 
         // Dual mastery pills in detail panel
         D.Badge({868,530,170,34},bNorm ? Mint : Panel,bNorm ? Ink : Color(0x3b4a70),2,2);
@@ -787,17 +1148,14 @@ void ACourierHUD::DrawMenu(const ACourier* P)
         D.Badge({1054,530,170,34},bBrst ? Color(0xff7d32) : Panel,bBrst ? Gold : Color(0x3b4a70),2,2);
         D.Text(bBrst ? TEXT("폭발 지름길 완료!") : TEXT("폭발 지름길 도전!"),1139,547,15,156,bBrst ? Ink : Color(0x90a0c0),true,.5f);
 
-        D.Tilt(1046,623,-1.5f);
-        D.Badge(Go,Mint,Ink,4,5);
+        D.PopTilt(Go,-1.5f,.045f,4.f);
+        D.Badge(Go,D.Hover.Current==Go ? Gold : Mint,Ink,4,5+3*D.Pop(Go));
         D.Text(TEXT("배달 시작!  ▶"),1046,621,28,320,Ink,true,.5f);
         D.EndTilt();
 
         D.Text(TEXT("Q / E 월드 전환   ·   1성 성공   2성 1,100점   3성 1,400점"),
             822,682,16,788,Gold,false,1);
     }
-
-    if(P->bSettingsOpen && !Reveal)
-        D.DrawSettingsModal(FMath::RoundToInt(P->BgmVolScale()*100.f),FMath::RoundToInt(P->SfxVolScale()*100.f));
 
     if(Frame.Origin.Y>0)
         DrawRect(Ink,0,Frame.Origin.Y+720*Frame.Scale,Canvas->SizeX,Frame.Origin.Y+1);

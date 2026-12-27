@@ -90,15 +90,6 @@ void ACourier::MakeMachine()
 
     // 1. Chunky Square-ish Vending Cabinet + 18 Cans (5K Character Core, facing -X toward camera!)
     BodyMesh=CharMesh(Housing,TEXT("SM_Courier_Body"),FVector::ZeroVector);
-    if(BodyMesh)
-    {
-        for(int32 I=0; I<BodyMesh->GetNumMaterials(); ++I)
-        {
-            if(auto* Mat=BodyMesh->GetMaterial(I))
-                if(Mat->GetName().Contains(TEXT("VM_Red"))) { OriginalBodyMat=Mat; break; }
-        }
-        if(!OriginalBodyMat && BodyMesh->GetNumMaterials()>0) OriginalBodyMat=BodyMesh->GetMaterial(0);
-    }
 
     // 2. Bishoujo Head + Bob Hair + Red Pizza Delivery Cap
     HeadMesh=CharMesh(Housing,TEXT("SM_Courier_Head"),FVector(-2.0,0.0,104.0));
@@ -129,38 +120,6 @@ void ACourier::MakeMachine()
     {
         Legs[I]=Node(this,Body,FVector(0,Pad(I).Y,-StartHeight));
         Coils[I]=CharMesh(Legs[I],TEXT("SM_Courier_Spring"),FVector::ZeroVector);
-    }
-}
-
-void ACourier::ApplySkin()
-{
-    using namespace Street;
-    if(!BodyMesh) return;
-    int32 RedSlot=0;
-    for(int32 I=0; I<BodyMesh->GetNumMaterials(); ++I)
-    {
-        if(auto* Mat=BodyMesh->GetStaticMesh() ? BodyMesh->GetStaticMesh()->GetMaterial(I) : nullptr)
-            if(Mat->GetName().Contains(TEXT("VM_Red"))) { RedSlot=I; break; }
-    }
-    const int32 Skin=Records ? FMath::Clamp(Records->SelectedSkin,0,SkinCount-1) : 0;
-    if(Skin==0 || !IsSkinUnlocked(Skin))
-    {
-        if(OriginalBodyMat) BodyMesh->SetMaterial(RedSlot,OriginalBodyMat);
-        return;
-    }
-    if(!SkinBodyMat)
-    {
-        if(auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/CoilCourier/M_Paint.M_Paint")))
-            SkinBodyMat=UMaterialInstanceDynamic::Create(Paint,this);
-    }
-    if(SkinBodyMat)
-    {
-        // 1: Mint Soda, 2: Luxury Gold, 3: Neon Midnight
-        static const uint32 SkinHex[SkinCount]={Red, 0x1DF2B8, 0xFFBC1F, 0x7A2CFF};
-        static const float SkinGlow[SkinCount]={0.25f, 0.42f, 0.50f, 0.72f};
-        SkinBodyMat->SetVectorParameterValue(TEXT("Tint"),Color(SkinHex[Skin]));
-        SkinBodyMat->SetScalarParameterValue(TEXT("Glow"),SkinGlow[Skin]);
-        BodyMesh->SetMaterial(RedSlot,SkinBodyMat);
     }
 }
 
@@ -282,8 +241,8 @@ void ACourier::ApplyVista()
 
     const Stages::FWorldInfo& T=Stages::World(Vista);
 
-    if(auto* SM=LoadObject<UStaticMesh>(nullptr,T.VistaMeshPath))
-        VistaMesh->SetStaticMesh(SM);
+    // A procedural skyline must also clear the previous mesh when cycling vistas.
+    VistaMesh->SetStaticMesh(T.VistaMeshPath ? LoadObject<UStaticMesh>(nullptr,T.VistaMeshPath) : nullptr);
 
     const double OffsetZ=Stage ? Stages::Get(Stage).VistaZ : 0.;
     VistaMesh->SetRelativeLocation(FVector(0,0,OffsetZ));

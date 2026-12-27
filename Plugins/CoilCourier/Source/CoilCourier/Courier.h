@@ -5,6 +5,7 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/SaveGame.h"
+#include "CourierMenuLayout.h"
 #include "Courier.generated.h"
 
 class UBoxComponent;
@@ -27,7 +28,6 @@ public:
     UPROPERTY(SaveGame) TArray<bool> NormalCleared;
     UPROPERTY(SaveGame) TArray<bool> BurstCleared;
     UPROPERTY(SaveGame) bool bSawDeparture=false;
-    UPROPERTY(SaveGame) int32 SelectedSkin=0;
     UPROPERTY(SaveGame) float BgmVolume=1.f;
     UPROPERTY(SaveGame) float SfxVolume=1.f;
     UPROPERTY(SaveGame) int32 TotalDeliveries=0;
@@ -60,6 +60,7 @@ private:
     UPROPERTY() TObjectPtr<UTexture2D> VictoryIllustTex;
     UPROPERTY() TObjectPtr<UTexture2D> TitlePortrait;
     UPROPERTY() TObjectPtr<UTexture2D> TitleBackground;
+    UPROPERTY() TObjectPtr<UTexture2D> BonusBackground;
     UPROPERTY() TArray<TObjectPtr<UTexture2D>> StageThumbs;
     void DrawMenu(const class ACourier* P);
     bool bAssetsLoaded=false;
@@ -133,7 +134,7 @@ struct FCrumblePadState
     UPROPERTY() TObjectPtr<USceneComponent> Pivot;
     UPROPERTY() TObjectPtr<UBoxComponent> Box;
     FVector BaseCenter=FVector::ZeroVector;
-    double Delay=0.72;
+    double Delay=1.15;
     double DropDepth=480.;
     double TriggeredAt=-1.;
     bool bFallen=false;
@@ -208,8 +209,6 @@ private:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> HeadMesh;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmMeshes[2];
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CollarLEDMat;
-    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkinBodyMat;
-    UPROPERTY() TObjectPtr<UMaterialInterface> OriginalBodyMat;
     UPROPERTY() TObjectPtr<UInputMappingContext> Controls;
     UPROPERTY() TMap<FName,TObjectPtr<USoundBase>> Sounds;
     UPROPERTY() TObjectPtr<UAudioComponent> BgmComp;
@@ -252,7 +251,6 @@ private:
     static constexpr double RestSpringLen=58.0;
     static constexpr double MaxDrop=26.0;
     static constexpr double MaxReach=40.0;
-    static constexpr int32 SkinCount=4;
     static FVector Pad(int I) { return FVector(0,I==0?-FootSpread:FootSpread,Radius-StartHeight); }
     FVector PadWorld(int I) const { return GetActorTransform().TransformPosition(Pad(I)); }
     uint16 Held=0, Blocked=0, Last=0;
@@ -266,16 +264,31 @@ private:
     bool bCharging=false, bStarted=false, bSide=false, bHideHUD=false;
     // Stage 0 is reserved for the original physics fixtures.
     int32 Stage=1, PendingStage=INDEX_NONE, Vista=0;
-    enum class EScreen : uint8 { Title, Select, Help, Departure, Playing };
+    enum class EScreen : uint8 { Title, Select, Help, Departure, Playing, Bonus };
     EScreen Screen=EScreen::Title;
     EScreen WipeTarget=EScreen::Title;
     bool bScreenChange=false;
     int32 TitleChoice=0, SelectedStage=1, SelectedWorld=0, HelpTab=0;
     bool bSettingsOpen=false;
+    bool bQuitOpen=false, bQuitSelected=false;
+    int32 SettingsRow=0;
+    // Progress comes solely from BestScores. The animation and QA slider are session-only.
+    int32 LastViewedPieces=0, BonusFrom=0, BonusTarget=0;
+    double BonusStartedAt=0., BonusNoticeUntil=-1.;
+    bool CanOpenBonus() const;
+    int32 EarnedPieces() const;
+    void ShowBonusPieces(int32 From,int32 To);
+    float BonusProgress() const;
     FVector2D LastPointer=FVector2D(-1,-1);
+    CourierMenu::FMenuHover MenuHover;
+    CourierMenu::FMenuRect MenuHitTest(FVector2D Mouse) const;
     UPROPERTY() TObjectPtr<UCourierRecords> Records;
     FString RecordSlot;
     bool bPreviewAll=false;
+    UPROPERTY(Transient) TObjectPtr<UCourierRecords> CampaignRecords;
+#if !UE_BUILD_SHIPPING
+    void ToggleStagePreview();
+#endif
     double DepartureStart=0.;
     double DepartureAge() const;
     void UpdateDeparture();
@@ -284,12 +297,10 @@ private:
     void EnsureRecordArrays();
     int32 LastOpenStage() const;
     bool CanEnter(int32 Number) const;
-    bool CanSelect() const { return Records && Records->bSawDeparture; }
+    bool CanSelect() const { return bPreviewAll || (Records && Records->bSawDeparture); }
     int32 TotalStars() const;
     int32 TotalBurstBadges() const;
     int32 WorldStars(int32 WorldIdx) const;
-    bool IsSkinUnlocked(int32 SkinIdx) const;
-    void ApplySkin();
     float BgmVolScale() const { return Records ? FMath::Clamp(Records->BgmVolume,0.f,1.f) : 1.f; }
     float SfxVolScale() const { return Records ? FMath::Clamp(Records->SfxVolume,0.f,1.f) : 1.f; }
     void InitMenus();
@@ -300,6 +311,7 @@ private:
     void RecordScore();
 #if !UE_BUILD_SHIPPING
     void CheckMenus();
+    TOptional<FVector2D> MenuTestPointer;
 #endif
     double TakeoffZ=0.;
     void RequestStage(int32 Number);
